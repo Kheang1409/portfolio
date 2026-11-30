@@ -3,6 +3,48 @@ import { getBackendBaseUrl } from "@/lib/server/backend";
 
 const API_VERSION = "2022-11-28";
 
+// Retry helper with exponential backoff
+async function fetchWithRetry<T>(
+  url: string,
+  options: RequestInit & { timeout?: number },
+  retries = 2,
+  baseDelay = 1000,
+): Promise<T> {
+  const { timeout = 15000, ...fetchOptions } = options;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...fetchOptions,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (response.ok) {
+      return response.json() as Promise<T>;
+    }
+
+    // Retry on 5xx or 429
+    if (retries > 0 && (response.status >= 500 || response.status === 429)) {
+      const delay = baseDelay * Math.pow(2, 2 - retries);
+      await new Promise((r) => setTimeout(r, delay));
+      return fetchWithRetry<T>(url, options, retries - 1, baseDelay);
+    }
+
+    const text = await response.text().catch(() => "");
+    throw new Error(text || `Request failed (${response.status})`);
+  } catch (error) {
+    clearTimeout(timeoutId);
+    if (retries > 0 && error instanceof Error && error.name !== "AbortError") {
+      const delay = baseDelay * Math.pow(2, 2 - retries);
+      await new Promise((r) => setTimeout(r, delay));
+      return fetchWithRetry<T>(url, options, retries - 1, baseDelay);
+    }
+    throw error;
+  }
+}
+
 interface Repo {
   name: string;
   description: string | null;
@@ -40,20 +82,12 @@ async function getGithubUser(): Promise<string> {
   const configuredUser = process.env.GITHUB_USER?.trim();
   if (configuredUser) return configuredUser;
 
-  const response = await fetch(
+  // Use retry with longer timeout for cold starts
+  const resume = await fetchWithRetry<{ personals?: { github?: string } }>(
     `${getBackendBaseUrl()}/api/resumes/latest`,
-    {
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    },
+    { cache: "no-store", timeout: 20000 }, // 20s timeout + retry
   );
-  if (!response.ok) {
-    throw new Error(`Unable to load the GitHub profile (${response.status}).`);
-  }
 
-  const resume = (await response.json()) as {
-    personals?: { github?: string };
-  };
   const profileUrl = resume.personals?.github;
   if (!profileUrl) {
     throw new Error("Set GITHUB_USER or add a GitHub URL to the resume profile.");
@@ -78,21 +112,12 @@ async function getGithubUser(): Promise<string> {
 
 async function fetchProjects(): Promise<Project[]> {
   const githubUser = await getGithubUser();
-  const res = await fetch(
+
+  // Fetch repos with retry for cold starts
+  const data = await fetchWithRetry<Repo[]>(
     `https://api.github.com/users/${encodeURIComponent(githubUser)}/repos?per_page=20&sort=updated`,
-    {
-      headers: baseHeaders,
-      // Cache at the edge to ease rate limits, still refreshed hourly.
-      next: { revalidate: 3600 },
-    },
+    { headers: baseHeaders, timeout: 15000 },
   );
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(text || `GitHub request failed (${res.status})`);
-  }
-
-  const data = (await res.json()) as Repo[];
 
   const filtered = data
     .filter((repo) => !repo.fork)
@@ -102,14 +127,14 @@ async function fetchProjects(): Promise<Project[]> {
         : b.stargazers_count - a.stargazers_count,
     );
 
+  // Fetch languages with retry (parallel, individual retries)
   const languageLists = await Promise.all(
     filtered.map(async (repo) => {
       try {
-        const langRes = await fetch(repo.languages_url, {
-          headers: baseHeaders,
-        });
-        if (!langRes.ok) throw new Error("lang fetch failed");
-        const langData = (await langRes.json()) as Record<string, number>;
+        const langData = await fetchWithRetry<Record<string, number>>(
+          repo.languages_url,
+          { headers: baseHeaders, timeout: 10000 },
+        );
         return Object.keys(langData);
       } catch {
         return repo.language ? [repo.language] : [];
