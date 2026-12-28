@@ -70,6 +70,7 @@ Globals:
         SMTP_SENDER_PASSWORD: {{resolve:secretsmanager:kaiassistant/smtp:SecretString:senderPassword}}
         SMTP_RECEIVER_EMAIL: {{resolve:secretsmanager:kaiassistant/smtp:SecretString:receiverEmail}}
         SMTP_ENABLED: true
+        FORWARDEDHEADERS__KNOWNPROXIES: ""
         ALLOWED_ORIGINS: https://yourdomain.com,https://www.yourdomain.com
         OTEL_EXPORTER_OTLP_ENDPOINT: 
         OTEL_SERVICE_NAME: kai-assistant-api
@@ -117,6 +118,28 @@ Outputs:
     Description: API Gateway URL
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod/
 ```
+
+---
+
+## Trusted Proxies (ForwardedHeaders)
+
+The ASP.NET Core `ForwardedHeaders` middleware processes `X-Forwarded-For` only from proxies listed in `ForwardedHeaders:KnownProxies`. This prevents clients from spoofing `X-Forwarded-For` to bypass rate limiting or forge their client IP.
+
+### Configuration
+
+| Variable | Value | Notes |
+|---|---|---|
+| `FORWARDEDHEADERS__KNOWNPROXIES` | Comma-separated IP addresses | **Required in production** when behind a proxy. Set to your API Gateway or ALB IP address(es). Leave empty only if the API receives direct connections (no proxy). |
+
+### API Gateway / Lambda Limitation
+
+When deployed via AWS Lambda + API Gateway HTTP API, API Gateway IP addresses are **not static** and change over time. This means:
+
+1. `Connection.RemoteIpAddress` will be the API Gateway's IP, not the end client's IP, unless `FORWARDEDHEADERS__KNOWNPROXIES` is set to the current API Gateway IP.
+2. API Gateway IPs cannot be predetermined, so a static `KnownProxies` list is not feasible for API Gateway.
+3. Rate limiting in API Gateway mode applies per-API-Gateway (all clients share the same RemoteIpAddress), not per-end-client.
+
+**Recommendation**: If per-client rate limiting is required behind API Gateway, enable AWS WAF on the API Gateway stage or configure API Gateway to pass the original client IP via a trusted header that can be validated at the WAF level. Do not weaken `KnownProxies` validation or blindly trust `X-Forwarded-For` to work around this limitation.
 
 ---
 

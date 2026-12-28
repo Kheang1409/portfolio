@@ -65,7 +65,10 @@ public class AssistantController : ControllerBase
                 conversationId = Guid.NewGuid().ToString("N");
             }
         }
-        var userId = HttpContext.User?.FindFirst("sub")?.Value; // From JWT claims
+        // No authentication scheme is configured for this portfolio API,
+        // so userId is intentionally null. The conversation is keyed by
+        // the client-provided conversationId or a new session id.
+        string? userId = null;
         _logger.LogInformation(
             "Stream start: RequestId={RequestId}, ConversationId={ConversationId}, UserMessage={Len} chars",
             requestId, conversationId, dto.Message?.Length ?? 0);

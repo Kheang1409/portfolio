@@ -2,6 +2,8 @@ using KaiAssistant.Application.Contacts.Commands;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using System.Net;
+
 namespace KaiAssistant.API.Controllers;
 
 [ApiController]
@@ -15,33 +17,24 @@ public class ContactController : ControllerBase
         _mediator = mediator;
         _logger = logger;
     }
+
     [HttpPost]
     public async Task<IActionResult> SendMessage([FromBody] ContactCommand command, CancellationToken cancellationToken)
     {
-        if (command == null)
+        if (command is null)
         {
             _logger.LogWarning("ContactCommand received null payload.");
-            return BadRequest(new { error = "Invalid contact request." });
+            return StatusCode((int)HttpStatusCode.BadRequest, new { error = "Invalid contact request." });
         }
-        if (string.IsNullOrWhiteSpace(command.Name) || string.IsNullOrWhiteSpace(command.Email) || string.IsNullOrWhiteSpace(command.Message))
-        {
-            _logger.LogWarning("ContactCommand received incomplete data. Name: {NameEmpty}, Email: {EmailEmpty}, Message: {MessageEmpty}",
-                string.IsNullOrWhiteSpace(command.Name),
-                string.IsNullOrWhiteSpace(command.Email),
-                string.IsNullOrWhiteSpace(command.Message));
-            return BadRequest(new { error = "Name, email, and message are required." });
-        }
-        try
-        {
-            _logger.LogInformation("Processing contact submission from {Email}.", command.Email);
-            await _mediator.Send(command, cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("Contact submission processed successfully for {Email}.", command.Email);
-            return Ok(new { message = "Email sent successfully." });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to process contact submission from {Email}.", command.Email);
-            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to send email. Please try again later." });
-        }
+
+        command = command with { ClientIp = contextIp(HttpContext) };
+
+        _logger.LogInformation("Processing contact submission from {Email}.", command.Email);
+        await _mediator.Send(command, cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("Contact submission processed successfully for {Email}.", command.Email);
+        return Ok(new { message = "Message received. We will get back to you soon." });
     }
-}
+
+    private static string? contextIp(HttpContext context) =>
+        context.Connection.RemoteIpAddress?.ToString();
+}

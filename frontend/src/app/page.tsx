@@ -14,7 +14,7 @@ const Contact = dynamicImport(() => import("@/components/sections/Contact"));
 const Donations = dynamicImport(() => import("@/components/sections/Donations"));
 
 export const metadata: Metadata = buildPageMetadata({ title: siteConfig.fullTitle, description: siteConfig.description, path: "/" });
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function Home() {
   let resume = null;

@@ -94,6 +94,11 @@ Parameters:
     Default: "true"
     Description: Enable SMTP sending (true/false)
 
+  ForwardedHeadersKnownProxies:
+    Type: String
+    Default: ""
+    Description: Comma-separated list of trusted proxy IP addresses for ForwardedHeaders middleware. Set to API Gateway/ALB IP(s) in production so Connection.RemoteIpAddress reflects the real client IP. Leave empty if client IP extraction via X-Forwarded-For is not required.
+
   ASPNetCoreEnvironment:
     Type: String
     Default: Production
@@ -195,6 +200,7 @@ Resources:
           SMTP_RECEIVER_EMAIL: !Ref SmtpReceiverEmail
           SMTP_SENDER_PASSWORD: !Ref SmtpSenderPassword
           SMTP_ENABLED: !Ref SmtpEnabled
+          FORWARDEDHEADERS__KNOWNPROXIES: !Ref ForwardedHeadersKnownProxies
           GEMINI_API_KEY: !Ref GeminiApiKey
           PAYPAL_CLIENT_ID: !Ref PayPalClientId
           PAYPAL_CLIENT_SECRET: !Ref PayPalClientSecret

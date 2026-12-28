@@ -13,9 +13,29 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using System.Text.Json;
+using System.Net;
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+
+    var knownProxies = builder.Configuration["ForwardedHeaders:KnownProxies"];
+    if (!string.IsNullOrWhiteSpace(knownProxies))
+    {
+        foreach (var proxy in knownProxies.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (IPAddress.TryParse(proxy, out var ip))
+            {
+                options.KnownProxies.Add(ip);
+            }
+        }
+    }
+});
+
 ValidateCriticalConfiguration(builder.Configuration, builder.Environment);
 builder.Host.UseSerilog((context, services, loggerConfiguration) =>
 {
@@ -105,6 +125,7 @@ builder.Services.AddOptions<OpsSecurityOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddPayPalOptions(builder.Configuration);
+builder.Services.AddTurnstileVerification();
 builder.Services.AddOptions<LoadTestHooksOptions>()
     .Bind(builder.Configuration.GetSection(LoadTestHooksOptions.SectionName))
     .ValidateOnStart();
@@ -155,6 +176,7 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseCors("AllowNetlifyApp");
 app.UseResponseCompression();
 app.UseOutputCache();
+app.UseForwardedHeaders();
 app.UseMiddleware<RedisRateLimitingMiddleware>();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 var httpsUrlConfigured = builder.Configuration.GetSection("Kestrel").Exists() ||
@@ -212,6 +234,53 @@ static void ValidateCriticalConfiguration(IConfiguration configuration, IHostEnv
         {
             throw new InvalidOperationException("AI governance limits must be positive in production.");
         }
+    }
+
+    var turnstile = configuration.GetSection(TurnstileOptions.SectionName).Get<TurnstileOptions>() ?? new TurnstileOptions();
+    if (!turnstile.EnforceVerification)
+    {
+        throw new InvalidOperationException("Turnstile EnforceVerification must be true in production for contact form protection.");
+    }
+    if (string.IsNullOrWhiteSpace(turnstile.SecretKey))
+    {
+        throw new InvalidOperationException("Turnstile SecretKey is required in production.");
+    }
+    if (string.IsNullOrWhiteSpace(turnstile.SiteKey))
+    {
+        throw new InvalidOperationException("Turnstile SiteKey is required in production.");
+    }
+    if (string.IsNullOrWhiteSpace(turnstile.AllowedHostnames))
+    {
+        throw new InvalidOperationException("Turnstile AllowedHostnames is required in production; configure the production domain(s).");
+    }
+
+    var payPal = configuration.GetSection("PayPal").Get<KaiAssistant.Infrastructure.Payments.PayPalOptions>() ?? new KaiAssistant.Infrastructure.Payments.PayPalOptions();
+    if (string.IsNullOrWhiteSpace(payPal.ClientId) || string.IsNullOrWhiteSpace(payPal.ClientSecret))
+    {
+        throw new InvalidOperationException("PayPal ClientId and ClientSecret are required in production.");
+    }
+
+    var emailEnabledEnv = Environment.GetEnvironmentVariable("SMTP_ENABLED");
+    var emailEnabledConfig = configuration["EmailSettings:Enabled"];
+    var emailEnabled = !string.IsNullOrWhiteSpace(emailEnabledEnv) && bool.TryParse(emailEnabledEnv, out var e1) ? e1
+        : !string.IsNullOrWhiteSpace(emailEnabledConfig) && bool.TryParse(emailEnabledConfig, out var e2) ? e2
+        : false;
+    if (emailEnabled)
+    {
+        if (string.IsNullOrWhiteSpace(configuration["EmailSettings:SmtpServer"]))
+            throw new InvalidOperationException("Email is enabled but SmtpServer is not configured in production.");
+        if (string.IsNullOrWhiteSpace(configuration["EmailSettings:SenderEmail"]))
+            throw new InvalidOperationException("Email is enabled but SenderEmail is not configured in production.");
+        if (string.IsNullOrWhiteSpace(configuration["EmailSettings:ReceiverEmail"]))
+            throw new InvalidOperationException("Email is enabled but ReceiverEmail is not configured in production.");
+        if (string.IsNullOrWhiteSpace(configuration["EmailSettings:SenderPassword"]))
+            throw new InvalidOperationException("Email is enabled but SenderPassword is not configured in production.");
+    }
+
+    var allowedHosts = configuration["AllowedHosts"] ?? "*";
+    if (string.Equals(allowedHosts, "*", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("AllowedHosts is set to '*' in production; restrict it to the application's domain(s).");
     }
     static string? FirstNonEmpty(params string?[] candidates)
     {

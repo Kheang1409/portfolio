@@ -67,9 +67,18 @@ SMTP_ENABLED=true
 # CORS
 ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
 
+# Turnstile (Cloudflare) — required in production for contact form
+TURNSTILE__ENFORCEVERIFICATION=true
+TURNSTILE__SECRETKEY=...
+TURNSTILE__SITEKEY=...
+TURNSTILE__ALLOWEDHOSTNAMES=yourdomain.com,www.yourdomain.com
+TURNSTILE__VERIFICATIONURL=https://challenges.cloudflare.com/turnstile/v0/siteverify
+TURNSTILE__TIMEOUTSECONDS=10
+
 # Frontend
 BACKEND_API_URL=http://backend:8080
 NEXT_PUBLIC_SITE_URL=https://yourdomain.com
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=...   # frontend only
 ```
 
 ---
@@ -128,11 +137,12 @@ curl -f http://localhost:3000/api/health/live
 
 - [ ] Verify frontend loads at `https://yourdomain.com`
 - [ ] Test assistant query
-- [ ] Test contact form
+- [ ] Test contact form (Turnstile widget renders, submission succeeds)
 - [ ] Test donation flow (small amount)
-- [ ] Check MongoDB collections populated
+- [ ] Check MongoDB collections populated (`contact_submissions`, `contact_email_outbox`)
 - [ ] Check Redis connectivity
 - [ ] Monitor logs for 10 minutes
+- [ ] Verify outbox worker is processing (`contact_email_outbox` entries transition to `Sent`)
 
 ---
 
@@ -180,6 +190,9 @@ docker exec redis redis-cli -u rediss://redis:6380 --tls INFO memory
 | Donations fail | PayPal webhook not received | Check webhook URL, `PAYPAL_WEBHOOK_ID` |
 | SSL errors | Browser shows insecure | Configure reverse proxy (nginx/traefik) |
 | High memory | `docker stats` shows >80% | Increase limits in `docker-compose.prod.yml` |
+| Contact emails not delivered | `contact_email_outbox` entries stuck at `Pending` | Check `ContactEmailOutboxWorker` logs; expired leases auto-recover on restart |
+| Outbox dead letters | `contact_email_outbox` entries at `DeadLetter` | Review `LastError`; SMTP may be down; manual intervention needed after 10 attempts |
+| Turnstile failures | Contact form returns 400 `TurnstileVerificationFailed` | Verify `TURNSTILE__SECRETKEY`, `TURNSTILE__SITEKEY`, `TURNSTILE__ALLOWEDHOSTNAMES`; frontend `NEXT_PUBLIC_TURNSTILE_SITE_KEY` must match |
 
 ---
 

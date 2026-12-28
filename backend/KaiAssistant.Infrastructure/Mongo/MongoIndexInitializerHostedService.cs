@@ -2,6 +2,7 @@ using KaiAssistant.Domain.Entities.Outbox;
 using KaiAssistant.Domain.Entities.Resumes;
 using KaiAssistant.Domain.Entities.Visitors;
 using KaiAssistant.Domain.Entities.Donations;
+using KaiAssistant.Domain.Entities.Contacts;
 using KaiAssistant.Domain.Entities.AI;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,8 @@ public sealed class MongoIndexInitializerHostedService : IHostedService
         var donationCollection = _database.GetCollection<Donation>("donations");
         var donationEventCollection = _database.GetCollection<DonationWebhookEvent>("donation_webhook_events");
         var donationReceiptCollection = _database.GetCollection<DonationReceiptOutbox>("donation_receipt_outbox");
+        var contactSubmissionCollection = _database.GetCollection<ContactSubmission>("contact_submissions");
+        var contactEmailOutboxCollection = _database.GetCollection<ContactEmailOutbox>("contact_email_outbox");
         var resumeIndexes = new[]
         {
             new CreateIndexModel<Resume>(
@@ -92,11 +95,25 @@ public sealed class MongoIndexInitializerHostedService : IHostedService
             new CreateIndexModel<Donation>(Builders<Donation>.IndexKeys.Ascending(x => x.IdempotencyKey), new CreateIndexOptions { Name = "ux_donations_idempotency", Unique = true, Sparse = true }),
             new CreateIndexModel<Donation>(Builders<Donation>.IndexKeys.Descending(x => x.Status).Descending(x => x.ShowOnLeaderboard).Descending(x => x.Amount).Ascending(x => x.PaidAtUtc), new CreateIndexOptions { Name = "ix_donations_leaderboard" })
         ], cancellationToken).ConfigureAwait(false);
-        await donationEventCollection.Indexes.CreateOneAsync(new CreateIndexModel<DonationWebhookEvent>(Builders<DonationWebhookEvent>.IndexKeys.Ascending(x => x.EventId), new CreateIndexOptions { Name = "ux_donation_webhook_event", Unique = true }), cancellationToken: cancellationToken).ConfigureAwait(false);
+        await donationEventCollection.Indexes.CreateManyAsync([
+            new CreateIndexModel<DonationWebhookEvent>(Builders<DonationWebhookEvent>.IndexKeys.Ascending(x => x.EventId), new CreateIndexOptions { Name = "ux_donation_webhook_event", Unique = true }),
+            new CreateIndexModel<DonationWebhookEvent>(Builders<DonationWebhookEvent>.IndexKeys.Ascending(x => x.TransmissionId), new CreateIndexOptions { Name = "ux_donation_webhook_transmission", Unique = true, Sparse = true })
+        ], cancellationToken: cancellationToken).ConfigureAwait(false);
         await donationReceiptCollection.Indexes.CreateManyAsync([
             new CreateIndexModel<DonationReceiptOutbox>(Builders<DonationReceiptOutbox>.IndexKeys.Ascending(x => x.DonationId), new CreateIndexOptions { Name = "ux_donation_receipt_donation", Unique = true }),
             new CreateIndexModel<DonationReceiptOutbox>(Builders<DonationReceiptOutbox>.IndexKeys.Ascending(x => x.SentAtUtc).Ascending(x => x.NextAttemptAtUtc), new CreateIndexOptions { Name = "ix_donation_receipt_pending" }),
             new CreateIndexModel<DonationReceiptOutbox>(Builders<DonationReceiptOutbox>.IndexKeys.Ascending(x => x.RetainUntilUtc), new CreateIndexOptions { Name = "ttl_donation_receipt_retention", ExpireAfter = TimeSpan.Zero })
+        ], cancellationToken).ConfigureAwait(false);
+        await contactSubmissionCollection.Indexes.CreateManyAsync([
+            new CreateIndexModel<ContactSubmission>(Builders<ContactSubmission>.IndexKeys.Ascending(x => x.IdempotencyKey), new CreateIndexOptions { Name = "ux_contact_submission_idempotency", Unique = true }),
+            new CreateIndexModel<ContactSubmission>(Builders<ContactSubmission>.IndexKeys.Ascending(x => x.Email).Ascending(x => x.MessageHash).Ascending(x => x.CreatedAtUtc), new CreateIndexOptions { Name = "ix_contact_submission_duplicate" }),
+            new CreateIndexModel<ContactSubmission>(Builders<ContactSubmission>.IndexKeys.Ascending(x => x.EmailStatus).Ascending(x => x.CreatedAtUtc), new CreateIndexOptions { Name = "ix_contact_submission_email_status" })
+        ], cancellationToken).ConfigureAwait(false);
+        await contactEmailOutboxCollection.Indexes.CreateManyAsync([
+            new CreateIndexModel<ContactEmailOutbox>(Builders<ContactEmailOutbox>.IndexKeys.Ascending(x => x.ContactSubmissionId), new CreateIndexOptions { Name = "ix_contact_email_outbox_submission" }),
+            new CreateIndexModel<ContactEmailOutbox>(Builders<ContactEmailOutbox>.IndexKeys.Ascending(x => x.Status).Ascending(x => x.NextAttemptAtUtc), new CreateIndexOptions { Name = "ix_contact_email_outbox_pending" }),
+            new CreateIndexModel<ContactEmailOutbox>(Builders<ContactEmailOutbox>.IndexKeys.Ascending(x => x.MessageId), new CreateIndexOptions { Name = "ux_contact_email_outbox_message_id", Unique = true }),
+            new CreateIndexModel<ContactEmailOutbox>(Builders<ContactEmailOutbox>.IndexKeys.Ascending(x => x.RetainUntilUtc), new CreateIndexOptions { Name = "ttl_contact_email_outbox_retention", ExpireAfter = TimeSpan.Zero })
         ], cancellationToken).ConfigureAwait(false);
         _logger.LogInformation("Mongo indexes initialized.");
     }

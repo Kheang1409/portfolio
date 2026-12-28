@@ -15,5 +15,14 @@ public class ContactCommandValidator : AbstractValidator<ContactCommand>
             .NotEmpty().WithMessage("Message is required.")
             .MinimumLength(2).WithMessage("Message at least 2 characters!")
             .MaximumLength(4000).WithMessage("Message cannot exceed 4000 characters.");
+        RuleFor(x => x.Honeypot)
+            .Must(string.IsNullOrWhiteSpace)
+            .WithMessage("Honeypot field must be empty.")
+            .WithErrorCode("honeypot_filled");
+
+        RuleFor(x => x.IdempotencyKey)
+            .Must(key => string.IsNullOrWhiteSpace(key) || Guid.TryParse(key, out _))
+            .WithMessage("Idempotency key must be a valid GUID.")
+            .WithErrorCode("invalid_idempotency_key");
     }
 }

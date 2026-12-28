@@ -21,6 +21,7 @@ public static class ApplicationServiceCollectionExtensions
             cfg.RegisterServicesFromAssemblyContaining<GetResumeByIdQuery>();
         });
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TurnstileVerificationBehavior<,>));
         // AI services
         services.AddSingleton<IAiPromptBuilder, AiPromptBuilder>();
         services.AddScoped<IResumeContextProvider, ResumeContextProvider>();

@@ -130,7 +130,7 @@ test("renders one PayPal checkout button without separate Pay Later or card butt
   const paymentButtons = page.locator("#paypal-donation-buttons button").filter({ hasText: "Donate with PayPal" });
   await expect(paymentButtons).toHaveCount(1);
   await expect(paymentButtons).toHaveText("Donate with PayPal");
-  await expect(page.locator("html")).toHaveAttribute("data-paypal-button-color", "blue");
+  await expect(page.locator("html")).toHaveAttribute("data-paypal-button-color", "black");
   await expect(page.locator("#paypal-donation-buttons").getByText("Pay Later", { exact: true })).toHaveCount(0);
   await expect(page.locator("#paypal-donation-buttons").getByText("Debit or Credit Card", { exact: true })).toHaveCount(0);
 });

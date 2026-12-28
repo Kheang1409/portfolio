@@ -49,48 +49,50 @@ public sealed class SmtpEmailService : IEmailService
                 () => _resilience.RecordCircuitState("email", "HalfOpen"));
         _sendPolicy = Policy.WrapAsync(retry, timeout, circuitBreaker);
     }
-    public async Task SendContactEmailAsync(string name, string email, string message, CancellationToken cancellationToken = default)
+    public async Task<EmailDeliveryStatus> SendContactEmailAsync(string name, string email, string message, CancellationToken cancellationToken = default)
     {
         if (!_emailSettings.Enabled)
         {
             _logger.LogInformation("Email delivery is disabled; skipping portfolio contact notification for {Email}.", email);
-            return;
+            return EmailDeliveryStatus.Skipped;
         }
         var utcNow = DateTime.UtcNow;
         var subject = $"New portfolio contact: {name}";
         var htmlBody = BuildOwnerNotificationHtml(name, email, message, utcNow);
         var textBody = BuildOwnerNotificationText(name, email, message, utcNow);
-        await SendEmailAsync(
+        var result = await SendEmailAsync(
             recipient: _emailSettings.RecieverEmail,
             subject: subject,
             htmlBody: htmlBody,
             textBody: textBody,
             cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result ? EmailDeliveryStatus.Sent : EmailDeliveryStatus.Failed;
     }
-    public async Task SendConfirmationEmailAsync(string name, string email, CancellationToken cancellationToken = default)
+    public async Task<EmailDeliveryStatus> SendConfirmationEmailAsync(string name, string email, CancellationToken cancellationToken = default)
     {
         if (!_emailSettings.Enabled)
         {
             _logger.LogInformation("Email delivery is disabled; skipping portfolio confirmation email for {Email}.", email);
-            return;
+            return EmailDeliveryStatus.Skipped;
         }
         var utcNow = DateTime.UtcNow;
         var subject = "Thanks for reaching out - your message is in";
         var htmlBody = BuildAutoReplyHtml(name, utcNow);
         var textBody = BuildAutoReplyText(name, utcNow);
-        await SendEmailAsync(
+        var result = await SendEmailAsync(
             recipient: email,
             subject: subject,
             htmlBody: htmlBody,
             textBody: textBody,
             cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result ? EmailDeliveryStatus.Sent : EmailDeliveryStatus.Failed;
     }
-    public async Task<bool> SendDonationReceiptAsync(string name, string email, decimal amount, string currency, CancellationToken cancellationToken = default)
+    public async Task<EmailDeliveryStatus> SendDonationReceiptAsync(string name, string email, decimal amount, string currency, CancellationToken cancellationToken = default)
     {
         if (!_emailSettings.Enabled)
         {
             _logger.LogInformation("Email delivery is disabled; skipping donation receipt.");
-            return false;
+            return EmailDeliveryStatus.Skipped;
         }
         var safeName = HtmlEncode(string.IsNullOrWhiteSpace(name) ? "friend" : name);
         var amountText = amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -98,7 +100,8 @@ public sealed class SmtpEmailService : IEmailService
         var subject = "Thank you for your support";
         var htmlBody = BuildDonationReceiptHtml(safeName, HtmlEncode(currency), amountText, utcNow);
         var textBody = BuildDonationReceiptText(name, currency, amountText, utcNow);
-        return await SendEmailAsync(email, subject, htmlBody, textBody, cancellationToken).ConfigureAwait(false);
+        var result = await SendEmailAsync(email, subject, htmlBody, textBody, cancellationToken).ConfigureAwait(false);
+        return result ? EmailDeliveryStatus.Sent : EmailDeliveryStatus.Failed;
     }
     private static string BuildDonationReceiptHtml(string safeName, string safeCurrency, string safeAmount, DateTime utcNow)
     {

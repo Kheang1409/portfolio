@@ -39,8 +39,10 @@ public sealed class DonationReceiptOutboxWorker(
         if (job is null) return;
         try
         {
-            var sent = await emailService.SendDonationReceiptAsync(job.Name, job.Email, job.Amount, job.Currency, cancellationToken).ConfigureAwait(false);
-            if (!sent) throw new InvalidOperationException("Email provider did not accept the donation receipt.");
+            var receiptStatus = await emailService.SendDonationReceiptAsync(job.Name, job.Email, job.Amount, job.Currency, cancellationToken).ConfigureAwait(false);
+            if (receiptStatus == EmailDeliveryStatus.Failed)
+                throw new InvalidOperationException("Email provider did not accept the donation receipt.");
+
             await _outbox.UpdateOneAsync(x => x.Id == job.Id && x.SentAtUtc == null,
                 Builders<DonationReceiptOutbox>.Update.Set(x => x.SentAtUtc, DateTimeOffset.UtcNow).Set(x => x.Email, string.Empty).Set(x => x.LockExpiresAtUtc, (DateTimeOffset?)null).Unset(x => x.LastError), cancellationToken: cancellationToken).ConfigureAwait(false);
             await _donations.UpdateOneAsync(x => x.Id == job.DonationId,

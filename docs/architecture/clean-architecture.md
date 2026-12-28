@@ -58,7 +58,9 @@ Domain/
 │   ├── DonationWebhookEvent.cs
 │   ├── DonationReceipt.cs
 │   ├── Visitor.cs
-│   └── Conversation.cs
+│   ├── Conversation.cs
+│   ├── ContactSubmission.cs
+│   └── ContactEmailOutbox.cs
 ├── ValueObjects/
 │   ├── Email.cs
 │   ├── Money.cs
@@ -110,13 +112,20 @@ Application/
 │   ├── Repositories/
 │   │   ├── IResumeRepository.cs
 │   │   ├── IDonationRepository.cs
-│   │   └── IVisitorRepository.cs
+│   │   ├── IVisitorRepository.cs
+│   │   ├── IContactSubmissionRepository.cs
+│   │   └── IContactEmailOutboxRepository.cs
 │   ├── Services/
 │   │   ├── IAssistantService.cs
 │   │   ├── IEmbeddingService.cs
 │   │   ├── IDonationService.cs
-│   │   ├── IEmailService.cs
-│   │   └── IRateLimitService.cs
+│   │   ├── IEmailService.cs          # returns EmailDeliveryStatus (Sent/Skipped/Failed)
+│   │   ├── IRateLimitService.cs
+│   │   ├── ITurnstileVerificationService.cs
+│   │   ├── IRequiresTurnstileVerification.cs
+│   │   └── ITurnstileVerifiableRequest.cs
+│   ├── Options/
+│   │   └── TurnstileOptions.cs
 │   └── Infrastructure/
 │       ├── IKnowledgeIndexer.cs
 │       └── ICacheService.cs
@@ -140,6 +149,13 @@ Application/
 │   │   └── Queries/
 │   │       ├── GetDonationConfigQuery.cs
 │   │       └── GetLeaderboardQuery.cs
+│   ├── Contacts/
+│   │   ├── Commands/
+│   │   │   └── ContactCommand.cs            # TurnstileToken, Honeypot, IdempotencyKey, ClientIp
+│   │   ├── Commands/
+│   │   │   └── ContactCommandValidator.cs   # honeypot + idempotency key validation
+│   │   └── Handlers/
+│   │       └── ContactCommandHandler.cs     # atomic CreateWithOutboxAsync transaction
 │   └── Visitors/
 │       ├── Commands/
 │       │   └── RecordVisitorCommand.cs
@@ -151,7 +167,8 @@ Application/
 ├── Behaviors/
 │   ├── ValidationBehavior.cs
 │   ├── LoggingBehavior.cs
-│   └── UnitOfWorkBehavior.cs
+│   ├── UnitOfWorkBehavior.cs
+│   └── TurnstileVerificationBehavior.cs   # fail-closed Turnstile verification middleware
 └── DependencyInjection.cs
 ```
 
@@ -177,9 +194,13 @@ Infrastructure/
 │   │   │   ├── ResumeRepository.cs
 │   │   │   ├── DonationRepository.cs
 │   │   │   └── VisitorRepository.cs
-│   │   ├── Collections/
-│   │   │   ├── ResumeCollection.cs
-│   │   │   └── DonationCollection.cs
+│   │   ├── Contacts/
+│   │   │   ├── Repositories/
+│   │   │   │   ├── ContactSubmissionRepository.cs   # atomic transaction + retry
+│   │   │   │   └── ContactEmailOutboxRepository.cs  # leases, dead letters, TTL
+│   │   │   ├── Collections/
+│   │   │   │   ├── ResumeCollection.cs
+│   │   │   │   └── DonationCollection.cs
 │   │   ├── Configuration/
 │   │   │   └── MongoDbSettings.cs
 │   │   └── DependencyInjection.cs
@@ -200,8 +221,11 @@ Infrastructure/
 │   ├── Email/
 │   │   ├── SmtpEmailService.cs
 │   │   └── OutboxProcessor.cs
+│   ├── TurnstileVerificationService.cs    # Cloudflare Turnstite verification
 │   └── Knowledge/
 │       └── KnowledgeBootstrapHostedService.cs
+├── Contacts/
+│   └── ContactEmailOutboxWorker.cs        # lease recovery, backoff+jitter, DLQ
 ├── Configuration/
 │   ├── AiSettings.cs
 │   ├── PayPalSettings.cs
@@ -233,14 +257,13 @@ API/
 │   ├── AssistantController.cs
 │   ├── ResumesController.cs
 │   ├── DonationsController.cs
-│   ├── ContactsController.cs
-│   ├── VisitsController.cs
-│   └── HealthController.cs
+│   ├── ContactController.cs           # ClientIp from RemoteIpAddress (post ForwardedHeaders)
+│   └── VisitsController.cs
 ├── Middleware/
 │   ├── ExceptionHandlingMiddleware.cs
 │   ├── RequestLoggingMiddleware.cs
 │   ├── CorrelationIdMiddleware.cs
-│   └── RateLimitingMiddleware.cs
+│   └── RedisRateLimitingMiddleware.cs # RemoteIpAddress only; no X-Forwarded-For parsing
 ├── Filters/
 │   ├── ApiExceptionFilter.cs
 │   └── ValidationFilter.cs
@@ -250,9 +273,10 @@ API/
 │   └── HealthCheckConfiguration.cs
 ├── Extensions/
 │   ├── ServiceCollectionExtensions.cs
-│   └── WebApplicationExtensions.cs
-├── Program.cs
-└── appsettings.json
+│   ├── WebApplicationExtensions.cs
+│   └── TurnstileServiceCollectionExtensions.cs
+├── Program.cs                         # ForwardedHeaders options + ValidateCriticalConfiguration
+└── appsettings.json                   # Turnstile section
 ```
 
 ### Key Principles
@@ -326,3 +350,40 @@ services.AddSwaggerGen(...);
 | Leaking Entity to API | Map to DTO in Handler or Controller |
 | Circular dependency | Check project references; Infrastructure implements Application interfaces |
 | Configuration in Domain | Use Options Pattern in Infrastructure, pass values to Domain via constructors |
+
+---
+
+## Contact Form Security
+
+The contact form (`POST /api/contacts`) implements defense-in-depth across all layers:
+
+### 1. Turnstile Verification (Cloudflare)
+
+- **Middleware**: `TurnstileVerificationBehavior` (MediatR pipeline) — applies to any request implementing `IRequiresTurnstileVerification`
+- **Fail-closed**: In Production, `ValidateCriticalConfiguration` throws at startup if `EnforceVerification` is false, `SecretKey`/`SiteKey` are empty, or `AllowedHostnames` is not configured
+- **Hostname binding**: Cloudflare returns the widget's hostname; tokens from untrusted hostnames are rejected (`ITurnstileVerificationService.VerifyAsync`)
+- **Frontend**: Turnstile widget rendered via `turnstile.render()` with explicit site key; token sent as `turnstileToken` on `ContactCommand`
+
+### 2. Trusted Proxies (ForwardedHeaders)
+
+- **`ForwardedHeadersOptions`**: Only `X-Forwarded-For` is processed, and only from IPs listed in `ForwardedHeaders:KnownProxies` (`FORWARDEDHEADERS__KNOWNPROXIES` env var)
+- **Client IP**: `ContactController` and `RedisRateLimitingMiddleware` read `Connection.RemoteIpAddress` only — never raw `X-Forwarded-For` — preventing header spoofing
+- **API Gateway limitation**: API Gateway IPs are not static; `KnownProxies` cannot be predetermined. AWS WAF recommended as defense in depth (see [AWS Lambda Deploy](aws-lambda-deploy.md#trusted-proxies-forwardedheaders))
+
+### 3. Honeypot
+
+- Hidden `honeypot` field on the frontend (CSS `tabIndex=-1`, `aria-hidden=true`)
+- `ContactCommandValidator` rejects any non-empty honeypot value (`honeypot_failed` error code)
+
+### 4. Idempotency & Near-Duplicate Detection
+
+- **Idempotency key**: Server-generated GUID if client doesn't supply one; checked before persistence
+- **Near-duplicate**: Same email + SHA-256 message hash within 24 hours is rejected
+- **Concurrent duplicate**: Duplicate key error on `IdempotencyKey` unique index treated as idempotent no-op
+
+### 5. Atomic Persistence + Outbox
+
+- `ContactSubmission` and two `ContactEmailOutbox` entries ("owner" + "confirmation") written in a single MongoDB transaction
+- Transaction retry: `TransientTransactionError` → whole-transaction retry (new session); `UnknownTransactionCommitResult` → commit retry (same session)
+- Outbox worker: lease-based claiming, exponential backoff + jitter, dead letters after 10 attempts, lease recovery on startup
+- `EmailDeliveryStatus` (`Sent` / `Skipped` / `Failed`) replaces ambiguous `bool`; `Skipped` (email disabled) is not a failure

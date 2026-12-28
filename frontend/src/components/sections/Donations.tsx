@@ -22,7 +22,7 @@ type PayPalButtonsApi = {
     onApprove: (data: { orderID: string }) => Promise<void>;
     onError: () => void;
     onCancel: () => void;
-    style?: { layout?: string; color?: string; shape?: string; label?: string };
+    style?: { layout?: string; color?: string; shape?: string; label?: string; tagline?: boolean; height?: number };
   }) => {
     render: (container: HTMLElement) => Promise<void>;
     close?: () => void;
@@ -144,9 +144,11 @@ export default function Donations() {
       fundingSource: window.paypal.FUNDING.PAYPAL,
       style: {
         layout: "vertical",
-        color: "blue",
-        shape: "rect",
+        color: "black",
+        shape: "pill",
         label: "paypal",
+        height: 44,
+        tagline: false,
       },
       createOrder: async () => {
         setStatus("");
@@ -280,7 +282,7 @@ export default function Donations() {
 
         <div className="grid items-start gap-lg lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
           <div className={cardClass}>
-            <div className="mb-lg flex items-start justify-between gap-md">
+            <div className="mb-md flex items-start justify-between gap-md">
               <div>
                 <p className="text-small font-semibold text-light-text-primary dark:text-dark-text-primary">
                   Choose your contribution
@@ -309,7 +311,7 @@ export default function Donations() {
                       setAmountError("");
                       setStatus("");
                     }}
-                    className={`min-h-11 rounded-lg border px-sm py-2 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ${Number(amount) === preset ? "border-light-primary bg-light-primary/10 text-light-text-primary dark:border-dark-primary dark:bg-dark-primary/10 dark:text-dark-text-primary" : "border-light-border dark:border-dark-border text-light-text-secondary hover:border-light-primary dark:hover:border-dark-primary"}`}
+                    className={`min-h-11 rounded-lg border px-sm py-2 font-semibold whitespace-nowrap text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ${Number(amount) === preset ? "border-light-primary bg-light-primary/10 text-light-text-primary dark:border-dark-primary dark:bg-dark-primary/10 dark:text-dark-text-primary" : "border-light-border dark:border-dark-border text-light-text-secondary hover:border-light-primary dark:hover:border-dark-primary"}`}
                   >
                     {sdkCurrency} {preset.toFixed(2)}
                   </button>
@@ -366,7 +368,7 @@ export default function Donations() {
               )}
             </div>
 
-            <details className="mt-lg rounded-lg border border-light-border dark:border-dark-border">
+            <details className="mt-md rounded-lg border border-light-border dark:border-dark-border">
               <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-light-text-primary dark:text-dark-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
                 Add optional details
               </summary>

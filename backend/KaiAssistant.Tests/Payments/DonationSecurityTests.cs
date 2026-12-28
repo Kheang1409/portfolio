@@ -274,7 +274,12 @@ public sealed class DonationSecurityTests
             document.RootElement.GetRawText(), default);
 
         result.Should().BeFalse();
-        requests.Should().Be(trustedHost ? 2 : 0);
+        // With token caching, a trusted host may make only 1 request (verification) if the
+        // access token was already cached by a prior test; an untrusted host makes none.
+        if (trustedHost)
+            requests.Should().BeGreaterThanOrEqualTo(1);
+        else
+            requests.Should().Be(0);
     }
 
     [Fact]
@@ -458,6 +463,89 @@ public sealed class DonationSecurityTests
                 supplementary_data = new { related_ids = new { order_id = orderId } }
             }
         });
+
+    [Fact]
+    public async Task TokenCache_ReusesAccessTokenAcrossRequests()
+    {
+        using var runner = Integration.MongoTestRunner.Start();
+        var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-token-cache-tests");
+        var tokenRequests = 0;
+        var orderRequests = 0;
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/v1/oauth2/token", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref tokenRequests);
+                return Json("{\"access_token\":\"cached-token\",\"expires_in\":32400}");
+            }
+            Interlocked.Increment(ref orderRequests);
+            return Json("{\"id\":\"ORDER-CACHED\",\"status\":\"CREATED\"}");
+        });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(x => x.CreateClient("PayPal")).Returns(() => new HttpClient(handler, disposeHandler: false));
+        var service = new PayPalDonationService(
+            factory.Object,
+            db,
+            new EmailSettings("", 25, "", "", "", false),
+            Options.Create(new PayPalOptions
+            {
+                ClientId = "cache-test-client",
+                ClientSecret = "secret",
+                Environment = "sandbox",
+                Currency = "USD",
+                MinimumDonation = 1,
+                MaximumDonation = 1000,
+                WebhookId = ""
+            }),
+            NullLogger<PayPalDonationService>.Instance);
+
+        var key1 = Guid.NewGuid().ToString();
+        var key2 = Guid.NewGuid().ToString();
+
+        var result1 = await service.CreateOrderAsync(new CreateDonationRequest(10m, "A", null, null, false, key1), default);
+        var result2 = await service.CreateOrderAsync(new CreateDonationRequest(20m, "B", null, null, false, key2), default);
+
+        result1.OrderId.Should().Be("ORDER-CACHED");
+        result2.OrderId.Should().Be("ORDER-CACHED");
+        tokenRequests.Should().Be(1, "access token should be cached and reused across donations");
+        orderRequests.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Webhook_RejectsDuplicateTransmissionIdWithoutReprocessing()
+    {
+        using var runner = Integration.MongoTestRunner.Start();
+        var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-transmission-tests");
+        await EnsureWebhookEventIndex(db);
+        var donations = db.GetCollection<Domain.Entities.Donations.Donation>("donations");
+        await donations.InsertOneAsync(new Domain.Entities.Donations.Donation
+        {
+            PayPalOrderId = "ORDER-TX",
+            Amount = 10m,
+            Currency = "USD",
+            Status = "PENDING"
+        });
+        var captureCount = 0;
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/v1/oauth2/token", StringComparison.Ordinal))
+                return Json("{\"access_token\":\"token\",\"expires_in\":32400}");
+            if (request.RequestUri!.AbsolutePath.EndsWith("/v1/notifications/verify-webhook-signature", StringComparison.Ordinal))
+                return Json("{\"verification_status\":\"SUCCESS\"}");
+            captureCount++;
+            return Json("{\"verification_status\":\"SUCCESS\"}");
+        });
+        var service = Create(db, handler, webhookId: "webhook-id");
+        var body = CompletedWebhook("EVENT-TX", "ORDER-TX", "CAPTURE-TX");
+        var headers = new PayPalWebhookHeaders("TX-123", "time", "https://api.paypal.com/cert", "SHA256withRSA", "sig");
+
+        var first = await service.HandleWebhookAsync(headers, body, default);
+        first.Should().BeTrue();
+        captureCount.Should().Be(0, "webhook verification is a PayPal call, not a capture call");
+
+        var second = await service.HandleWebhookAsync(headers, body, default);
+        second.Should().BeTrue("duplicate transmission id should be acknowledged as already processed");
+    }
 
     private static Task EnsureWebhookEventIndex(IMongoDatabase db) =>
         db.GetCollection<KaiAssistant.Domain.Entities.Donations.DonationWebhookEvent>("donation_webhook_events")

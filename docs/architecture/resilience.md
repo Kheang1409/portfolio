@@ -205,6 +205,42 @@ Request
 
 ---
 
+## 6. MongoDB Transaction Retry
+
+**Used for**: `ContactSubmissionRepository.CreateWithOutboxAsync` — atomic submission + outbox persistence.
+
+Per MongoDB driver guidance, two error types are handled differently:
+
+| Error | Meaning | Retry Strategy |
+|-------|---------|---------------|
+| `TransientTransactionError` (code 112 WriteConflict) | Transaction conflicted with concurrent operation | **Whole-transaction retry** — new session, max 3 attempts |
+| `UnknownTransactionCommitResult` | Commit outcome uncertain (may have succeeded) | **Commit retry on same session** — max 3 attempts, then surface error |
+
+**Rationale**: A `TransientTransactionError` means nothing was committed, so the full transaction can be retried safely. An `UnknownTransactionCommitResult` means the commit may already have succeeded, so retrying the whole transaction could cause duplicates — only the `CommitTransactionAsync` call is retried on the same session. Unique indexes on `IdempotencyKey` and `MessageId` make re-submission safe if the caller retries with the same idempotency key.
+
+Duplicate key errors (`E11000` / "duplicate key") are non-retryable — they indicate a concurrent submission with the same idempotency key already won, treated as an idempotent no-op.
+
+---
+
+## 7. Outbox Reliability (Contact Email Outbox)
+
+**Used for**: `ContactEmailOutboxRepository` + `ContactEmailOutboxWorker` — durable, at-least-once email delivery.
+
+### Pattern
+
+1. **Atomic write**: Contact submission and its two outbox entries ("owner" notification + "confirmation" reply) are written in a single MongoDB transaction. A successful HTTP response means both are durably stored.
+2. **Lease-based claiming**: `ClaimNextAsync` atomically claims the next pending job with a 10-minute lease (`LockExpiresAtUtc`). Only one worker processes a job at a time.
+3. **Delivery status**: `SmtpEmailService` returns `EmailDeliveryStatus` (`Sent` / `Skipped` / `Failed`) instead of ambiguous `bool`. `MarkSentAsync` is called only after SMTP acceptance — never before — to avoid marking a message as delivered when it was never sent.
+4. **Exponential backoff + jitter**: Failed attempts retry with `2^attempts` minutes (capped at 60s) plus up to 30s jitter, preventing thundering herds.
+5. **Dead letters**: After `MaxAttempts = 10`, the entry moves to `DeadLetter` status for manual intervention.
+6. **Lease recovery**: On worker startup, `RecoverExpiredLeasesAsync` releases leases that expired while the worker was down, so stuck jobs are retried.
+7. **Unique `MessageId`**: Prevents duplicate delivery if the same message is reprocessed.
+8. **TTL retention**: Entries are retained for 30 days (`RetainUntilUtc`) then automatically removed.
+
+**Delivery guarantee**: At-least-once (not exactly-once). Idempotency keys + unique `MessageId` make retries safe.
+
+---
+
 ## Health Checks
 
 ### Liveness (`/health/live`)

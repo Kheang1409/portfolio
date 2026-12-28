@@ -285,29 +285,32 @@ Receives PayPal webhook events (capture, refund, reversal).
 
 **POST** `/api/contacts`
 
+Protected by Cloudflare Turnstile verification (required in production) and rate-limited to 5 requests per 60 seconds per IP. A honeypot field rejects bot submissions. Idempotency key prevents duplicate submissions.
+
 **Request**:
 ```json
 {
   "name": "John Doe",
   "email": "john@example.com",
-  "subject": "Inquiry",
-  "message": "Hello, I'd like to..."
+  "message": "Hello, I'd like to...",
+  "turnstileToken": "0.3AF...",   // required when TURNSTILE__ENFORCEVERIFICATION=true
+  "honeypot": "",                  // must be empty; filled by bots
+  "idempotencyKey": "optional-client-key"  // server-generated if omitted
 }
 ```
 
 **Response** (200):
 ```json
-{
-  "contactId": "mongo-id",
-  "submittedAt": "2026-11-24T10:30:00Z"
-}
+{ "message": "Message received. We will get back to you soon." }
 ```
 
 **Errors**:
 | Status | Code | Description |
 |--------|------|-------------|
-| 400 | `ValidationError` | Invalid email, missing fields |
-| 429 | `RateLimited` | Too many submissions |
+| 400 | `ValidationError` | Invalid email, missing fields, honeypot filled, invalid idempotency key |
+| 400 | `TurnstileVerificationFailed` | Turnstile token missing, invalid, or hostname mismatch |
+| 429 | `RateLimited` | Too many submissions (5 per 60s per IP) |
+| 409 | `Conflict` | Duplicate idempotency key (concurrent submission) |
 
 ---
 
@@ -432,7 +435,7 @@ Triggers immediate knowledge base rebuild.
 | Endpoint | Limit | Window | Key |
 |----------|-------|--------|-----|
 | `/api/assistant` | 20 | 1 min | IP + UserAgent |
-| `/api/contacts` | 5 | 1 hour | IP |
+| `/api/contacts` | 5 | 60 seconds | IP |
 | `/api/donations/orders` | 10 | 1 hour | IP |
 | `/api/donations/capture` | 10 | 1 hour | IP |
 | `/api/visits` | 100 | 1 min | IP |

@@ -13,6 +13,7 @@ All variables required for production deployment. **Never commit `.env` to versi
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Enables production middleware |
 | `ASPNETCORE_URLS` | `http://+:8080` | Container internal port |
 | `NODE_ENV` | `production` | Next.js production mode |
+| `FORWARDEDHEADERS__KNOWNPROXIES` | Comma-separated proxy IPs | **Required in production behind a proxy**. Set to your API Gateway/ALB IP address(es). See [Trusted Proxies](aws-lambda-deploy.md#trusted-proxies-forwardedheaders). Leave empty for direct connections only.
 
 ---
 
@@ -114,6 +115,23 @@ docker run --rm -v redis-certs:/certs -v /path/to/certs:/source alpine \
 | Variable | Value | Notes |
 |----------|-------|-------|
 | `ALLOWED_ORIGINS` | `https://yourdomain.com,https://www.yourdomain.com` | **Required** — Exact domains, no trailing slashes |
+
+---
+
+## Turnstile (Cloudflare)
+
+| Variable | Value | Notes |
+|----------|-------|-------|
+| `TURNSTILE__ENFORCEVERIFICATION` | `true` | **Required in production** — Enables mandatory Turnstile verification for contact form submissions. Startup fails if false in Production. |
+| `TURNSTILE__SECRETKEY` | `your-secret-key` | **Required** — Cloudflare Turnstile secret key (server-side only). |
+| `TURNSTILE__SITEKEY` | `your-site-key` | **Required** — Cloudflare Turnstile site key (embedded in frontend widget). |
+| `TURNSTILE__ALLOWEDHOSTNAMES` | `kaitaing.netlify.app,www.kaitaing.netlify.app` | **Required in production** — Comma-separated list of hostnames where the Turnstile widget is rendered. Tokens from other hostnames are rejected. |
+| `TURNSTILE__VERIFICATIONURL` | `https://challenges.cloudflare.com/turnstile/v0/siteverify` | Cloudflare API endpoint (default). |
+| `TURNSTILE__TIMEOUTSECONDS` | `10` | HTTP timeout for verification requests. |
+
+**Frontend**: Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on the frontend so the Contact widget can render the Turnstile challenge.
+
+**Validation**: In Production, `ValidateCriticalConfiguration` fails startup if `EnforceVerification` is false, `SecretKey`/`SiteKey` are empty, or `AllowedHostnames` is not configured.
 
 ---
 

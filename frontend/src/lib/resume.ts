@@ -13,7 +13,7 @@ export type Resume = {
 export async function getResume(): Promise<Resume | null> {
   const baseUrl = getBackendBaseUrl();
   const response = await fetch(`${baseUrl}/api/resumes/latest`, {
-    cache: "no-store",
+    next: { revalidate: 300 },
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 404) return null;

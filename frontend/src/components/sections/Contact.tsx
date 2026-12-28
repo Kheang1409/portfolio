@@ -12,7 +12,7 @@ import {
 import { motion } from "framer-motion";
 import { postContact } from "@/lib/contacts";
 import type { ContactRequest } from "@/lib/types";
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect, useRef } from "react";
 import type { Resume } from "@/lib/resume";
 
 export default function Contact({ resume }: { resume: Resume | null }) {
@@ -20,11 +20,19 @@ export default function Contact({ resume }: { resume: Resume | null }) {
     name: "",
     email: "",
     message: "",
+    honeypot: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<
     "idle" | "loading" | "success" | "error"
   >("idle");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileSiteKey] = useState(
+    () => typeof process !== "undefined" && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY : "",
+  );
+  const turnstileWidgetId = useRef<number | null>(null);
+  const turnstileContainerRef = useRef<HTMLDivElement>(null);
+  const turnstileScriptLoaded = useRef(false);
 
   const fadeInVariants = {
     hidden: { opacity: 0, y: 20 },
@@ -38,6 +46,53 @@ export default function Contact({ resume }: { resume: Resume | null }) {
     setFormState((prev) => ({ ...prev, [name]: value }));
   };
 
+  useEffect(() => {
+    if (!turnstileSiteKey || turnstileScriptLoaded.current) return;
+    turnstileScriptLoaded.current = true;
+    const script = document.createElement("script");
+    script.src =
+      "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      if (typeof window !== "undefined" && (window as any).turnstile && turnstileContainerRef.current) {
+        turnstileWidgetId.current = (window as any).turnstile.render(
+          turnstileContainerRef.current,
+          {
+            sitekey: turnstileSiteKey,
+            callback: (token: string) => {
+              setTurnstileToken(token);
+            },
+            "expired-callback": () => {
+              setTurnstileToken("");
+              turnstileWidgetId.current = null;
+              if (turnstileContainerRef.current && (window as any).turnstile) {
+                turnstileWidgetId.current = (window as any).turnstile.render(
+                  turnstileContainerRef.current,
+                  {
+                    sitekey: turnstileSiteKey,
+                    callback: (t: string) => setTurnstileToken(t),
+                    "expired-callback": () => {
+                      setTurnstileToken("");
+                      turnstileWidgetId.current = null;
+                    },
+                  },
+                );
+              }
+            },
+          },
+        );
+      }
+    };
+    document.head.appendChild(script);
+    return () => {
+      if (turnstileWidgetId.current !== null && (window as any).turnstile) {
+        (window as any).turnstile.remove(turnstileWidgetId.current);
+      }
+      turnstileScriptLoaded.current = false;
+    };
+  }, [turnstileSiteKey]);
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -48,6 +103,8 @@ export default function Contact({ resume }: { resume: Resume | null }) {
       name: formState.name.trim(),
       email: formState.email.trim(),
       message: formState.message.trim(),
+      honeypot: formState.honeypot,
+      ...(turnstileSiteKey ? { turnstileToken } : {}),
     };
 
     if (!payload.name || !payload.message) {
@@ -58,9 +115,17 @@ export default function Contact({ resume }: { resume: Resume | null }) {
     try {
       await postContact(payload);
       setSubmitStatus("success");
-      setFormState({ name: "", email: "", message: "" });
+      setFormState({ name: "", email: "", message: "", honeypot: "" });
+      setTurnstileToken("");
+      if (turnstileWidgetId.current !== null && (window as any).turnstile) {
+        (window as any).turnstile.reset(turnstileWidgetId.current);
+      }
     } catch (error) {
       setSubmitStatus("error");
+      setTurnstileToken("");
+      if (turnstileWidgetId.current !== null && (window as any).turnstile) {
+        (window as any).turnstile.reset(turnstileWidgetId.current);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -285,6 +350,47 @@ export default function Contact({ resume }: { resume: Resume | null }) {
               />
             </motion.div>
 
+            {turnstileSiteKey && (
+              <motion.div
+                initial={false}
+                whileInView="visible"
+                variants={fadeInVariants}
+                transition={{ duration: 0.4, delay: 0.35 }}
+                viewport={{ once: true, margin: "-100px" }}
+                className="mb-md"
+              >
+                <div
+                  ref={turnstileContainerRef}
+                  className="w-full"
+                  aria-label="Turnstile verification"
+                />
+                {turnstileToken && (
+                  <p className="mt-xs text-xs text-green-600 dark:text-green-400 text-center">
+                    Verification complete.
+                  </p>
+                )}
+              </motion.div>
+            )}
+
+            {/* Honeypot field: hidden from humans via CSS, filled by bots. */}
+            <input
+              type="text"
+              name="honeypot"
+              value={formState.honeypot}
+              onChange={(e) => setFormState((prev) => ({ ...prev, honeypot: e.target.value }))}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "-9999px",
+                opacity: 0,
+                pointerEvents: "none",
+                width: 0,
+                height: 0,
+              }}
+            />
+
             <motion.button
               initial={false}
               whileInView="visible"
@@ -292,7 +398,11 @@ export default function Contact({ resume }: { resume: Resume | null }) {
               transition={{ duration: 0.4, delay: 0.35 }}
               viewport={{ once: true, margin: "-100px" }}
               type="submit"
-              disabled={isSubmitting || submitStatus === "success"}
+              disabled={
+                isSubmitting ||
+                submitStatus === "success" ||
+                (!!turnstileSiteKey && !turnstileToken)
+              }
               className="w-full px-md py-sm rounded-md bg-light-primary dark:bg-dark-primary text-white font-semibold hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-105 active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 min-h-[44px]"
             >
               {submitStatus === "loading" && (

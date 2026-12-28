@@ -1,5 +1,6 @@
 using KaiAssistant.Application.Donations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using System.Text.Json;
 
 namespace KaiAssistant.API.Controllers;
@@ -70,6 +71,7 @@ public sealed class DonationsController(IDonationService donations) : Controller
     }
 
     [HttpGet("leaderboard")]
+    [OutputCache(Duration = 60)]
     [ProducesResponseType(typeof(DonorLeaderboardResult), StatusCodes.Status200OK)]
     public async Task<DonorLeaderboardResult> GetLeaderboard(CancellationToken cancellationToken) =>
         await donations.GetLeaderboardAsync(cancellationToken).ConfigureAwait(false);

@@ -1,5 +1,6 @@
 using KaiAssistant.Infrastructure.Payments;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.Extensions.Options;
 using KaiAssistant.Domain.Entities;
 
@@ -10,6 +11,7 @@ namespace KaiAssistant.API.Controllers;
 public sealed class DonationConfigController(IOptions<PayPalOptions> options, EmailSettings emailSettings) : ControllerBase
 {
     [HttpGet]
+    [OutputCache(Duration = 300)]
     public IActionResult Get()
     {
         var settings = options.Value;

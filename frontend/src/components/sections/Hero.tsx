@@ -15,7 +15,7 @@ export default function Hero({ resume }: { resume: Resume | null }) {
           <p className="hero-eyebrow">A warm hello · Software engineering</p>
           <h1 id="hero-heading">{name || "Hello, I’m Kai."}</h1>
           {role && <p className="hero-role">{role}</p>}
-          {resume?.summary && <p className="hero-statement">{resume.summary}</p>}
+          <p className="hero-statement">I specialize in C#, .NET and ASP.NET Core, architecting backend systems for enterprise-scale applications.</p>
           <div className="hero-actions">
             <a className="energy-button" href="#projects">
               Explore my work <ArrowRight />

@@ -71,6 +71,8 @@ export type ContactRequest = {
   name: string;
   email: string;
   message: string;
+  turnstileToken?: string;
+  honeypot?: string;
 };
 
 export type ContactResponse = {

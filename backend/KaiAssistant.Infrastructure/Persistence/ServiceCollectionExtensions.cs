@@ -1,12 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using KaiAssistant.Infrastructure.Cache;
+using KaiAssistant.Infrastructure.Contacts.Repositories;
 using KaiAssistant.Infrastructure.Extensions;
 using KaiAssistant.Infrastructure.HostedServices;
 using KaiAssistant.Infrastructure.Mongo;
 using KaiAssistant.Infrastructure.Observability;
 using KaiAssistant.Infrastructure.EventBus;
 using KaiAssistant.Infrastructure.Services;
+using KaiAssistant.Infrastructure.Contacts;
 using KaiAssistant.Infrastructure.AI;
 using KaiAssistant.Domain.Interfaces.Repositories;
 using KaiAssistant.Application.Interfaces;
@@ -82,8 +84,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IResumeRepository, Repositories.ResumeRepository>();
         services.AddScoped(typeof(IRepository<>), typeof(MongoRepository<>));
         services.AddScoped<IUnitOfWork, MongoUnitOfWork>();
+        services.AddScoped<KaiAssistant.Application.Contacts.Repositories.IContactSubmissionRepository, KaiAssistant.Infrastructure.Contacts.Repositories.ContactSubmissionRepository>();
+        services.AddScoped<KaiAssistant.Application.Contacts.Repositories.IContactEmailOutboxRepository, KaiAssistant.Infrastructure.Contacts.Repositories.ContactEmailOutboxRepository>();
         services.AddHostedService<MongoIndexInitializerHostedService>();
         services.AddHostedService<DonationReceiptOutboxWorker>();
+        services.AddHostedService<ContactEmailOutboxWorker>();
         services.AddHostedService<KnowledgeBootstrapHostedService>();
         // AI autotuning and traffic simulation hosted services (controlled by feature flags)
         services.AddHostedService<AiAutoTuneHostedService>();

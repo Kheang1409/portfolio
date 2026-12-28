@@ -8,7 +8,6 @@ export default function About({ resume }: { resume: Resume | null }) {
       label="ABOUT"
       title="A little about how I work."
       theme="theme-mark2"
-      intro={resume?.summary ?? "Professional profile is not available."}
     >
       <div className="about-layout">
         <div className="profile-copy">

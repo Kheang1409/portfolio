@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -31,6 +32,15 @@ public sealed class PayPalDonationService(
     private string ApiBase => string.Equals(_options.Environment, "live", StringComparison.OrdinalIgnoreCase)
         ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
     private static readonly TimeSpan WebhookProcessingLease = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan TokenCacheSafetyMargin = TimeSpan.FromMinutes(2);
+    private sealed class CachedToken
+    {
+        public string AccessToken { get; init; } = string.Empty;
+        public DateTimeOffset ExpiresAt { get; init; }
+    }
+    // PayPal access tokens are short-lived (~1 hour). Caching avoids a round trip to
+    // /v1/oauth2/token on every API call, reducing latency and credential exposure.
+    private static readonly ConcurrentDictionary<string, CachedToken> _tokenCache = new();
 
     public async Task<CreateDonationResult> CreateOrderAsync(CreateDonationRequest request, CancellationToken cancellationToken)
     {
@@ -211,6 +221,15 @@ public sealed class PayPalDonationService(
         var eventType = StringProperty(root, "event_type");
         if (string.IsNullOrWhiteSpace(eventId) || eventId.Length > 128 || eventType is not ("PAYMENT.CAPTURE.COMPLETED" or "PAYMENT.CAPTURE.DENIED" or "PAYMENT.CAPTURE.REFUNDED" or "PAYMENT.CAPTURE.REVERSED")) return false;
 
+        // TransmissionId replay protection: if this exact transmission was already
+        // processed, acknowledge it without re-verifying the signature or re-processing.
+        var transmissionId = headers.TransmissionId ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(transmissionId))
+        {
+            var prior = await _events.Find(x => x.TransmissionId == transmissionId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (prior is not null && prior.Status == "Processed") return true;
+        }
+
         var verified = await VerifyWebhookAsync(headers, root, cancellationToken).ConfigureAwait(false);
         if (!verified) return false;
         var leaseId = Guid.NewGuid().ToString("N");
@@ -220,6 +239,7 @@ public sealed class PayPalDonationService(
             await _events.InsertOneAsync(new DonationWebhookEvent
             {
                 EventId = eventId,
+                TransmissionId = transmissionId,
                 EventType = eventType,
                 Status = "Processing",
                 ProcessingStartedAtUtc = processingStartedAtUtc,
@@ -228,6 +248,7 @@ public sealed class PayPalDonationService(
         }
         catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
+            // Duplicate EventId: handle existing dedup logic.
             var prior = await _events.Find(x => x.EventId == eventId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (prior?.Status == "Processed") return true;
             var staleBefore = processingStartedAtUtc - WebhookProcessingLease;
@@ -366,6 +387,21 @@ public sealed class PayPalDonationService(
     private async Task<HttpResponseMessage> SendPayPalRawAsync(HttpMethod method, string path, object body, CancellationToken cancellationToken, string? requestId = null)
     {
         var client = httpClientFactory.CreateClient("PayPal");
+        var token = await GetAccessTokenAsync(client, cancellationToken).ConfigureAwait(false);
+        var request = new HttpRequestMessage(method, $"{ApiBase}{path}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (requestId is not null) request.Headers.Add("PayPal-Request-Id", requestId);
+        request.Content = JsonContent.Create(body);
+        try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false); }
+        finally { request.Dispose(); }
+    }
+
+    private async Task<string> GetAccessTokenAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        var cacheKey = _options.ClientId;
+        if (_tokenCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+            return cached.AccessToken;
+
         using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, $"{ApiBase}/v1/oauth2/token");
         tokenRequest.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_options.ClientId}:{_options.ClientSecret}")));
         tokenRequest.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" });
@@ -373,12 +409,9 @@ public sealed class PayPalDonationService(
         if (!tokenResponse.IsSuccessStatusCode) throw new InvalidOperationException("PayPal authentication failed.");
         var token = await tokenResponse.Content.ReadFromJsonAsync<PayPalToken>(JsonOptions, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("PayPal authentication response was invalid.");
-        var request = new HttpRequestMessage(method, $"{ApiBase}{path}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
-        if (requestId is not null) request.Headers.Add("PayPal-Request-Id", requestId);
-        request.Content = JsonContent.Create(body);
-        try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false); }
-        finally { request.Dispose(); }
+        var expiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn).Subtract(TokenCacheSafetyMargin);
+        _tokenCache[cacheKey] = new CachedToken { AccessToken = token.AccessToken, ExpiresAt = expiresAt };
+        return token.AccessToken;
     }
 
     private void ValidateAmount(decimal amount)
@@ -413,7 +446,7 @@ public sealed class PayPalDonationService(
         return filtered[..Math.Min(filtered.Length, maxLength)];
     }
     private sealed record DonationTotals(int Count, decimal Amount);
-    private sealed record PayPalToken([property: JsonPropertyName("access_token")] string AccessToken);
+    private sealed record PayPalToken([property: JsonPropertyName("access_token")] string AccessToken, [property: JsonPropertyName("expires_in")] int ExpiresIn);
     private sealed record PayPalOrder(string Id, string Status, [property: JsonPropertyName("purchase_units")] List<PayPalPurchaseUnit>? PurchaseUnits);
     private sealed record PayPalPurchaseUnit(PayPalAmount? Amount, PayPalPayments? Payments, PayPalPayee? Payee);
     private sealed record PayPalPayee([property: JsonPropertyName("merchant_id")] string? MerchantId);

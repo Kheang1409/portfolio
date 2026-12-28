@@ -276,6 +276,10 @@ return {1, 0}
         {
             return new EndpointRateLimitRule { Name = "paypal-webhook", PathContains = "/api/donations/webhook", PermitLimit = 120, WindowSeconds = 60 };
         }
+        if (path.StartsWithSegments("/api/contacts", StringComparison.OrdinalIgnoreCase))
+        {
+            return new EndpointRateLimitRule { Name = "contact-form", PathContains = "/api/contacts", PermitLimit = 5, WindowSeconds = 60 };
+        }
         if (path.StartsWithSegments("/api/donations", StringComparison.OrdinalIgnoreCase))
         {
             return new EndpointRateLimitRule { Name = "donations", PathContains = "/api/donations", PermitLimit = 8, WindowSeconds = 60 };
@@ -305,17 +309,13 @@ return {1, 0}
             WindowSeconds = _options.WindowSeconds
         };
     }
-    private static string ResolveClientIdentity(HttpContext context)
+    internal static string ResolveClientIdentity(HttpContext context)
     {
         if (context.Request.Headers.TryGetValue("X-Api-Key", out var apiKey) && !string.IsNullOrWhiteSpace(apiKey))
         {
             return $"api:{apiKey.ToString().Trim()}";
         }
-        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(forwarded))
-        {
-            return $"ip:{forwarded.Split(',')[0].Trim()}";
-        }
+
         return $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
     }
 }
