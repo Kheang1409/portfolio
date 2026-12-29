@@ -19,7 +19,7 @@ internal static class MongoTestRunner
             ".nuget", "packages", "mongo2go", "4.0.0", "tools");
 
         string? binariesSearchDirectory = null;
-        foreach (var dir in new[] { packageRoot, "/usr/bin" })
+        foreach (var dir in new[] { packageRoot, "/usr/bin", "/usr/local/bin" })
         {
             if (Directory.Exists(dir) && File.Exists(Path.Combine(dir, "mongod")))
             {
