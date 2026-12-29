@@ -90,8 +90,6 @@ jobs:
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./backend
-          base: ${{ github.event.pull_request.base.sha || github.sha }}
-          head: ${{ github.event.pull_request.head.sha || github.sha }}
           extra_args: --json --fail
 
   # Frontend Quality Gates
@@ -202,8 +200,6 @@ jobs:
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./frontend
-          base: ${{ github.event.pull_request.base.sha || github.sha }}
-          head: ${{ github.event.pull_request.head.sha || github.sha }}
           extra_args: --json --fail
 
   # Container Security Gates
