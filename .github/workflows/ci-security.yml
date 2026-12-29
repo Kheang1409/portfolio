@@ -353,16 +353,7 @@ jobs:
           echo "CodeQL Analysis: ${{ needs.codeql-analysis.result }}"
           echo "Dependency Review: ${{ needs.dependency-review.result }}"
 
-          FAILED=0
-          for job in backend-quality backend-security frontend-quality frontend-security container-security codeql-analysis dependency-review; do
-            result="${{ needs.$job.result }}"
-            if [[ "$result" != "success" ]]; then
-              echo "FAILED: $job = $result"
-              FAILED=1
-            fi
-          done
-
-          if [[ $FAILED -eq 1 ]]; then
+          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" || "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
             echo "::error::One or more quality/security gates failed"
             exit 1
           fi
