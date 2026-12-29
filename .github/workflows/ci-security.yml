@@ -48,7 +48,7 @@ jobs:
         run: dotnet build KaiAssistant.sln --configuration Release --no-restore
 
       - name: Install MongoDB server for integration tests
-        run: sudo apt-get update && sudo apt-get install -y mongodb
+        run: sudo apt-get update && sudo apt-get install -y mongodb-server
 
       - name: Run unit tests
         run: dotnet test KaiAssistant.Tests/KaiAssistant.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
