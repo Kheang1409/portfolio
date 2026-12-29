@@ -48,7 +48,19 @@ jobs:
         run: dotnet build KaiAssistant.sln --configuration Release --no-restore
 
       - name: Install MongoDB server for integration tests
-        run: sudo apt-get update && sudo apt-get install -y mongodb-server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget
+          ARCH=$(dpkg --print-architecture)
+          case "$ARCH" in
+            amd64) MONGO_ARCH="x86_64" ;;
+            arm64) MONGO_ARCH="aarch64" ;;
+            *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
+          esac
+          wget -q "https://fastdl.mongodb.org/linux/mongodb-linux-${MONGO_ARCH}-ubuntu2204-7.0.14.tgz" -O /tmp/mongodb.tgz
+          tar -xzf /tmp/mongodb.tgz -C /tmp
+          sudo install /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2204-7.0.14/bin/mongod /usr/local/bin/mongod
+          rm -rf /tmp/mongodb.tgz /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2204-7.0.14
 
       - name: Run unit tests
         run: dotnet test KaiAssistant.Tests/KaiAssistant.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
