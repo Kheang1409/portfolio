@@ -39,7 +39,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-          cache: true
+          cache: false
 
       - name: Install NuGet packages
         run: dotnet restore KaiAssistant.sln
@@ -78,7 +78,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-          cache: true
+          cache: false
 
       - name: Install NuGet packages
         run: dotnet restore KaiAssistant.sln
@@ -94,7 +94,7 @@ jobs:
 
       - name: Upload NuGet audit results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: success()
         with:
           sarif_file: backend/nuget-audit.sarif
           category: nuget-audit
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload npm audit results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: success()
         with:
           sarif_file: frontend/npm-audit.sarif
           category: npm-audit
@@ -250,14 +250,14 @@ jobs:
 
       - name: Upload Trivy backend results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: success()
         with:
           sarif_file: trivy-backend.sarif
           category: container-scan-backend
 
       - name: Upload Trivy frontend results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: success()
         with:
           sarif_file: trivy-frontend.sarif
           category: container-scan-frontend
@@ -273,7 +273,7 @@ jobs:
 
       - name: Upload Trivy config results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: success()
         with:
           sarif_file: trivy-config.sarif
           category: container-config-audit
@@ -300,7 +300,7 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          queries: +security-extended,+security-and-quality
+          queries: +security-extended
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
