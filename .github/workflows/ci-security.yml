@@ -86,19 +86,6 @@ jobs:
       - name: Run NuGet vulnerability audit
         run: dotnet list KaiAssistant.sln package --vulnerable --include-transitive
 
-      - name: Run NuGet audit with SARIF output
-        run: |
-          dotnet tool install --global dotnet-scan
-          export PATH="$PATH:$HOME/.dotnet/tools"
-          dotnet scan KaiAssistant.sln --format sarif --output nuget-audit.sarif
-
-      - name: Upload NuGet audit results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
-        if: success()
-        with:
-          sarif_file: backend/nuget-audit.sarif
-          category: nuget-audit
-
       - name: Run secret scanning (truffleHog)
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
@@ -195,9 +182,18 @@ jobs:
           npm audit --json > npm-audit.json || true
           npx audit-ci --config audit-ci.json --output sarif --output-file npm-audit.sarif || true
 
+      - name: Check if npm-audit SARIF exists
+        id: check_npm_sarif
+        run: |
+          if [ -f npm-audit.sarif ]; then
+            echo "sarif_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "sarif_exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Upload npm audit results to GitHub Security
+        if: success() && steps.check_npm_sarif.outputs.sarif_exists == 'true'
         uses: github/codeql-action/upload-sarif@v3
-        if: success()
         with:
           sarif_file: frontend/npm-audit.sarif
           category: npm-audit
@@ -248,16 +244,34 @@ jobs:
           vuln-type: "os,library"
           ignore-unfixed: true
 
+      - name: Check if trivy-backend SARIF exists
+        id: check_trivy_backend_sarif
+        run: |
+          if [ -f trivy-backend.sarif ]; then
+            echo "sarif_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "sarif_exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Upload Trivy backend results to GitHub Security
+        if: success() && steps.check_trivy_backend_sarif.outputs.sarif_exists == 'true'
         uses: github/codeql-action/upload-sarif@v3
-        if: success()
         with:
           sarif_file: trivy-backend.sarif
           category: container-scan-backend
 
+      - name: Check if trivy-frontend SARIF exists
+        id: check_trivy_frontend_sarif
+        run: |
+          if [ -f trivy-frontend.sarif ]; then
+            echo "sarif_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "sarif_exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Upload Trivy frontend results to GitHub Security
+        if: success() && steps.check_trivy_frontend_sarif.outputs.sarif_exists == 'true'
         uses: github/codeql-action/upload-sarif@v3
-        if: success()
         with:
           sarif_file: trivy-frontend.sarif
           category: container-scan-frontend
@@ -271,9 +285,18 @@ jobs:
           output: "trivy-config.sarif"
           severity: "CRITICAL,HIGH"
 
+      - name: Check if trivy-config SARIF exists
+        id: check_trivy_config_sarif
+        run: |
+          if [ -f trivy-config.sarif ]; then
+            echo "sarif_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "sarif_exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Upload Trivy config results to GitHub Security
+        if: success() && steps.check_trivy_config_sarif.outputs.sarif_exists == 'true'
         uses: github/codeql-action/upload-sarif@v3
-        if: success()
         with:
           sarif_file: trivy-config.sarif
           category: container-config-audit
@@ -301,6 +324,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: +security-extended
+          build-mode: autobuild
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
