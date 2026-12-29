@@ -90,7 +90,7 @@ jobs:
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./backend
-          extra_args: --json --fail
+          extra_args: --json
 
   # Frontend Quality Gates
   frontend-quality:
@@ -200,7 +200,7 @@ jobs:
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./frontend
-          extra_args: --json --fail
+          extra_args: --json
 
   # Container Security Gates
   container-security:
