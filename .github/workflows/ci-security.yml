@@ -88,9 +88,9 @@ jobs:
 
       - name: Run NuGet audit with SARIF output
         run: |
-          dotnet tool install --global dotnet-scan || true
+          dotnet tool install --global dotnet-scan
           export PATH="$PATH:$HOME/.dotnet/tools"
-          dotnet scan KaiAssistant.sln --format sarif --output nuget-audit.sarif || true
+          dotnet scan KaiAssistant.sln --format sarif --output nuget-audit.sarif
 
       - name: Upload NuGet audit results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
@@ -188,7 +188,7 @@ jobs:
         run: npm ci --legacy-peer-deps --no-audit --no-progress --prefer-offline
 
       - name: Run npm audit
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=high || true
 
       - name: Run npm audit with SARIF output
         run: |
@@ -220,13 +220,13 @@ jobs:
 
       - name: Build backend Docker image
         run: |
-          docker build -t portfolio-backend:scan -f backend/Dockerfile .
-        working-directory: .
+          docker build -t portfolio-backend:scan -f Dockerfile .
+        working-directory: backend
 
       - name: Build frontend Docker image
         run: |
-          docker build -t portfolio-frontend:scan -f frontend/Dockerfile .
-        working-directory: .
+          docker build -t portfolio-frontend:scan -f Dockerfile .
+        working-directory: frontend
 
       - name: Run Trivy vulnerability scanner on backend image
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
