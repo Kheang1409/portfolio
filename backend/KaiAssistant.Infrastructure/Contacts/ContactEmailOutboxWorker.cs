@@ -1,24 +1,28 @@
 using KaiAssistant.Application.Contacts.Repositories;
 using KaiAssistant.Application.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace KaiAssistant.Infrastructure.Contacts;
 
 public sealed class ContactEmailOutboxWorker(
-    IContactEmailOutboxRepository outboxRepository,
-    IContactSubmissionRepository submissionRepository,
+    IServiceScopeFactory scopeFactory,
     IEmailService emailService,
     ILogger<ContactEmailOutboxWorker> logger) : BackgroundService
 {
-    private readonly IContactEmailOutboxRepository _outbox = outboxRepository;
-    private readonly IContactSubmissionRepository _submissions = submissionRepository;
+    private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
     private readonly IEmailService _emailService = emailService;
     private readonly ILogger<ContactEmailOutboxWorker> _logger = logger;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await _outbox.RecoverExpiredLeasesAsync(stoppingToken).ConfigureAwait(false);
+        // Recover leases once at startup inside its own scope (scoped repo is disposed after).
+        using (var scope = _scopeFactory.CreateScope())
+        {
+            var outbox = scope.ServiceProvider.GetRequiredService<IContactEmailOutboxRepository>();
+            await outbox.RecoverExpiredLeasesAsync(stoppingToken).ConfigureAwait(false);
+        }
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -48,7 +52,11 @@ public sealed class ContactEmailOutboxWorker(
 
     private async Task ProcessOneAsync(CancellationToken cancellationToken)
     {
-        var job = await _outbox.ClaimNextAsync(cancellationToken).ConfigureAwait(false);
+        using var scope = _scopeFactory.CreateScope();
+        var outbox = scope.ServiceProvider.GetRequiredService<IContactEmailOutboxRepository>();
+        var submissions = scope.ServiceProvider.GetRequiredService<IContactSubmissionRepository>();
+
+        var job = await outbox.ClaimNextAsync(cancellationToken).ConfigureAwait(false);
         if (job is null) return;
 
         try
@@ -63,14 +71,14 @@ public sealed class ContactEmailOutboxWorker(
             if (status == EmailDeliveryStatus.Failed)
                 throw new InvalidOperationException("Email provider did not accept the contact email.");
 
-            await _outbox.MarkSentAsync(job.Id!, cancellationToken).ConfigureAwait(false);
+            await outbox.MarkSentAsync(job.Id!, cancellationToken).ConfigureAwait(false);
 
-            await UpdateSubmissionEmailStatusAsync(job.ContactSubmissionId, cancellationToken).ConfigureAwait(false);
+            await UpdateSubmissionEmailStatusAsync(outbox, submissions, job.ContactSubmissionId, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var nextAttempt = ComputeBackoff(job.Attempts);
-            await _outbox.MarkFailedAsync(
+            await outbox.MarkFailedAsync(
                 job.Id!,
                 job.Attempts,
                 nextAttempt,
@@ -80,11 +88,11 @@ public sealed class ContactEmailOutboxWorker(
         }
     }
 
-    private async Task UpdateSubmissionEmailStatusAsync(string submissionId, CancellationToken cancellationToken)
+    private async Task UpdateSubmissionEmailStatusAsync(IContactEmailOutboxRepository outbox, IContactSubmissionRepository submissions, string submissionId, CancellationToken cancellationToken)
     {
-        var pendingCount = await _outbox.CountPendingAsync(submissionId, cancellationToken).ConfigureAwait(false);
+        var pendingCount = await outbox.CountPendingAsync(submissionId, cancellationToken).ConfigureAwait(false);
         var status = pendingCount == 0 ? "Delivered" : "Pending";
-        await _submissions.UpdateEmailStatusAsync(submissionId, status, cancellationToken).ConfigureAwait(false);
+        await submissions.UpdateEmailStatusAsync(submissionId, status, cancellationToken).ConfigureAwait(false);
     }
 
     private static DateTimeOffset ComputeBackoff(int attempts)
