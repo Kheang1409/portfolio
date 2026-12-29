@@ -97,6 +97,18 @@ jobs:
             exit 1
           fi
 
+      - name: Validate Turnstile deployment secrets
+        env:
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_ALLOWED_HOSTNAMES: ${{ secrets.TURNSTILE_ALLOWED_HOSTNAMES }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TURNSTILE_SECRET_KEY" || -z "$TURNSTILE_SITE_KEY" || -z "$TURNSTILE_ALLOWED_HOSTNAMES" ]]; then
+            echo "::error::Configure TURNSTILE_SECRET_KEY, TURNSTILE_SITE_KEY, and TURNSTILE_ALLOWED_HOSTNAMES as GitHub Actions secrets before deploying to production. Turnstile enforcement is required for contact form protection."
+            exit 1
+          fi
+
       - name: Check and clean failed stack
         run: |
           STACK_STATUS=$(aws cloudformation describe-stacks --stack-name kaiassistant-api-stack --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo "DOES_NOT_EXIST")
@@ -115,6 +127,9 @@ jobs:
           PAYPAL_ENVIRONMENT: ${{ secrets.PAYPAL_ENVIRONMENT }}
           PAYPAL_WEBHOOK_ID: ${{ secrets.PAYPAL_WEBHOOK_ID }}
           PAYPAL_MERCHANT_ID: ${{ secrets.PAYPAL_MERCHANT_ID }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_ALLOWED_HOSTNAMES: ${{ secrets.TURNSTILE_ALLOWED_HOSTNAMES }}
         run: |
           set -euo pipefail
           # Gmail app passwords are often shown with spaces; strip all whitespace to avoid truncation/splitting.
@@ -135,6 +150,10 @@ jobs:
             "ParameterKey=SmtpEnabled,ParameterValue=false"
             "ParameterKey=ASPNetCoreEnvironment,ParameterValue=Production"
             "ParameterKey=GeminiApiKey,ParameterValue=${{ secrets.GEMINI_API_KEY }}"
+            "ParameterKey=TurnstileSecretKey,ParameterValue=$TURNSTILE_SECRET_KEY"
+            "ParameterKey=TurnstileSiteKey,ParameterValue=$TURNSTILE_SITE_KEY"
+            "ParameterKey=TurnstileAllowedHostnames,ParameterValue=$TURNSTILE_ALLOWED_HOSTNAMES"
+            "ParameterKey=TurnstileEnforceVerification,ParameterValue=true"
           )
           sam deploy \
             --template .aws-sam/build/template.yaml \

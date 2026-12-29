@@ -179,6 +179,29 @@ Parameters:
     Default: "true"
     Description: Skip model after threshold (true/false)
 
+  TurnstileSecretKey:
+    Type: String
+    NoEcho: true
+    Description: Cloudflare Turnstile secret key (required in production)
+
+  TurnstileSiteKey:
+    Type: String
+    NoEcho: true
+    Description: Cloudflare Turnstile site key (required in production)
+
+  TurnstileAllowedHostnames:
+    Type: String
+    Default: ""
+    Description: Comma-separated production hostnames allowed for Turnstile verification
+
+  TurnstileEnforceVerification:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Enforce Turnstile verification in production (must be true)
+
 Resources:
   KaiAssistantFunction:
     Type: AWS::Serverless::Function
@@ -222,6 +245,10 @@ Resources:
           GEMINISETTINGS__SKIPRETRYDELAYTHRESHOLDSECONDS: !Ref GeminiSkipRetryDelayThresholdSeconds
           GEMINISETTINGS__DEPRIORITIZEON429COUNT: !Ref GeminiDeprioritizeOn429Count
           GEMINISETTINGS__DEPRIORITIZESKIP: !Ref GeminiDeprioritizeSkip
+          TURNSTILE__SECRETKEY: !Ref TurnstileSecretKey
+          TURNSTILE__SITEKEY: !Ref TurnstileSiteKey
+          TURNSTILE__ALLOWEDHOSTNAMES: !Ref TurnstileAllowedHostnames
+          TURNSTILE__ENFORCEVERIFICATION: !Ref TurnstileEnforceVerification
       Events:
         ApiEvent:
           Type: HttpApi
