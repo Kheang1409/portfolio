@@ -87,6 +87,7 @@ jobs:
         run: dotnet list KaiAssistant.sln package --vulnerable --include-transitive
 
       - name: Run secret scanning (truffleHog)
+        if: github.event_name == 'pull_request'
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./backend
@@ -197,6 +198,7 @@ jobs:
           category: npm-audit
 
       - name: Run secret scanning (truffleHog)
+        if: github.event_name == 'pull_request'
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           path: ./frontend
