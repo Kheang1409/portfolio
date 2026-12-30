@@ -65,28 +65,45 @@ jobs:
           fi
 
           # Wait for mongod to accept connections inside the container.
+          echo "Waiting for MongoDB to accept connections..."
           for i in $(seq 1 30); do
-            if docker exec "$CONTAINER_ID" mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>/dev/null | grep -q "1"; then
+            PING=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>&1) || true
+            echo "ping attempt $i/30: $PING"
+            if echo "$PING" | grep -q "1"; then
               echo "MongoDB is accepting connections"
               break
             fi
-            echo "Waiting for MongoDB to be ready... ($i/30)"
             sleep 2
           done
 
-          # rs.initiate() converts standalone mongod to a single-node replica set.
-          # Idempotent: if already initiated, rs.status() succeeds and we skip.
-          if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().ok" 2>/dev/null | grep -q "1"; then
+          # Idempotent: check if replica set is already initiated.
+          RS_STATUS=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().ok" 2>&1) || true
+          echo "rs.status(): $RS_STATUS"
+          if echo "$RS_STATUS" | grep -q "1"; then
             echo "MongoDB replica set already initiated"
             exit 0
           fi
 
+          # Initiate the replica set.
+          echo "Initiating MongoDB replica set..."
           for i in $(seq 1 30); do
-            if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>/dev/null; then
-              echo "MongoDB replica set initiated successfully"
-              exit 0
+            RS_INIT=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>&1) || true
+            echo "rs.initiate() attempt $i/30: $RS_INIT"
+            if echo "$RS_INIT" | grep -qE '"ok" *: *1|already initialized|not running with --replSet|No replset config'; then
+              # Wait for PRIMARY state.
+              for j in $(seq 1 15); do
+                PRIMARY_STATE=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().myState" 2>&1) || true
+                echo "myState attempt $j/15: $PRIMARY_STATE"
+                if echo "$PRIMARY_STATE" | grep -q "1"; then
+                  echo "MongoDB replica set initiated and PRIMARY"
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "::error::Replica set initiated but did not reach PRIMARY state"
+              exit 1
             fi
-            echo "Waiting for replica set initiation... ($i/30)"
+            echo "Waiting before next rs.initiate() attempt... ($i/30)"
             sleep 2
           done
           echo "::error::Failed to initiate MongoDB replica set after 30 attempts"
