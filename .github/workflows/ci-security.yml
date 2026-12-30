@@ -31,7 +31,10 @@ jobs:
         image: mongo:7
         ports:
           - 27017:27017
-        options: --health-cmd="mongosh --eval 'db.runCommand({ping:1})'" --health-timeout=10s --health-retries=5
+        options: >-
+          --health-cmd="mongosh --eval 'db.runCommand({ping:1}).ok'"
+          --health-timeout=10s
+          --health-retries=5
     defaults:
       run:
         working-directory: backend
@@ -56,15 +59,34 @@ jobs:
       - name: Initialize MongoDB replica set
         run: |
           CONTAINER_ID=$(docker ps -q --filter "ancestor=mongo:7" | head -1)
-          # rs.initiate() converts the running standalone mongod into a single-node
-          # replica set. Needed for transaction tests (ContactSecurityTests uses
-          // replSet: true).
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "::error::Could not find MongoDB service container"
+            exit 1
+          fi
+
+          # Wait for mongod to accept connections inside the container.
+          for i in $(seq 1 30); do
+            if docker exec "$CONTAINER_ID" mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>/dev/null | grep -q "1"; then
+              echo "MongoDB is accepting connections"
+              break
+            fi
+            echo "Waiting for MongoDB to be ready... ($i/30)"
+            sleep 2
+          done
+
+          # rs.initiate() converts standalone mongod to a single-node replica set.
+          # Idempotent: if already initiated, rs.status() succeeds and we skip.
+          if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().ok" 2>/dev/null | grep -q "1"; then
+            echo "MongoDB replica set already initiated"
+            exit 0
+          fi
+
           for i in $(seq 1 30); do
             if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>/dev/null; then
               echo "MongoDB replica set initiated successfully"
               exit 0
             fi
-            echo "Waiting for MongoDB to be ready... ($i/30)"
+            echo "Waiting for replica set initiation... ($i/30)"
             sleep 2
           done
           echo "::error::Failed to initiate MongoDB replica set after 30 attempts"
