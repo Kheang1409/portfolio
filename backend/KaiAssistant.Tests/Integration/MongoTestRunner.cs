@@ -36,8 +36,39 @@ internal static class MongoTestRunner
                 "Install mongod or ensure the Mongo2Go NuGet package includes a usable binary.");
         }
 
-        return replSet
-            ? MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory, singleNodeReplSet: true)
-            : MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory);
+        // Log which mongod binary is being used so CI failures are diagnosable.
+        Console.WriteLine($"[MongoTestRunner] Using mongod binary from: {binariesSearchDirectory}");
+
+        // Point mongod's stderr/stdout to a log file inside the data directory so that
+        // startup failures (e.g. glibc incompatibility, permission errors) are captured
+        // and available in the test artifacts instead of disappearing silently.
+        var mongodLogPath = Path.Combine(root, "mongod.log");
+        var additionalArgs = $"--logpath \"{mongodLogPath}\"";
+
+        try
+        {
+            return replSet
+                ? MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory, singleNodeReplSet: true, additionalMongodArguments: additionalArgs)
+                : MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory, additionalMongodArguments: additionalArgs);
+        }
+        catch (Exception ex)
+        {
+            var logTail = "";
+            try
+            {
+                if (File.Exists(mongodLogPath))
+                {
+                    var lines = File.ReadAllLines(mongodLogPath);
+                    var start = Math.Max(0, lines.Length - 10);
+                    logTail = string.Join(Environment.NewLine, lines, start, lines.Length - start);
+                }
+            }
+            catch { /* best-effort log read */ }
+
+            throw new InvalidOperationException(
+                $"Mongo2Go failed to start mongod from {binariesSearchDirectory}. " +
+                $"Ensure mongod is installed and compatible with the runner OS. " +
+                $"Last lines of mongod log:{Environment.NewLine}{logTail}", ex);
+        }
     }
 }
