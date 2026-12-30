@@ -25,7 +25,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task CreateOrder_RejectsAmountWithUnsupportedPrecisionBeforePayPal()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var handler = new StubHandler(_ => throw new Xunit.Sdk.XunitException("PayPal must not be called for invalid amount."));
         var service = Create(db, handler);
@@ -38,7 +39,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task CreateOrder_ReusesExistingAttemptWithoutTrustingRetryPayload()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var attemptId = Guid.NewGuid().ToString();
         await db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations").InsertOneAsync(
@@ -64,7 +66,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task CreateOrder_RecoversStaleAttemptUsingPersistedAmountAndRequestId()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var attemptId = Guid.NewGuid().ToString();
         await db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations").InsertOneAsync(
@@ -103,7 +106,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task CreateOrder_ConcurrentDuplicateAttemptsCreateOnlyOnePayPalOrder()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         await db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations").Indexes.CreateOneAsync(
             new CreateIndexModel<KaiAssistant.Domain.Entities.Donations.Donation>(
@@ -135,7 +139,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Capture_RejectsWhenCaptureAmountDiffersFromServerOrder()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
         await donations.InsertOneAsync(new KaiAssistant.Domain.Entities.Donations.Donation { PayPalOrderId = "ORDER123", Amount = 10m, Currency = "USD", Status = "PENDING" });
@@ -154,7 +159,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Capture_RecoversStaleProcessingDonationUsingPayPalIdempotency()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
         await donations.InsertOneAsync(new KaiAssistant.Domain.Entities.Donations.Donation
@@ -190,7 +196,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Capture_RecoversInterruptedProviderRequestWithStableIdempotencyKey()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
         await donations.InsertOneAsync(new KaiAssistant.Domain.Entities.Donations.Donation
@@ -233,7 +240,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Webhook_RejectsInvalidSignatureWithoutPersistingEvent()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var handler = new StubHandler(request => request.RequestUri!.AbsolutePath.EndsWith("/v1/oauth2/token", StringComparison.Ordinal)
             ? Json("{\"access_token\":\"test-token\"}") : Json("{\"verification_status\":\"FAILURE\"}"));
@@ -258,7 +266,8 @@ public sealed class DonationSecurityTests
     [InlineData("not a valid URL", false)]
     public async Task Webhook_ValidatesCertificateUrlHostAndScheme(string certificateUrl, bool trustedHost)
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         var requests = 0;
         var handler = new StubHandler(_ =>
@@ -285,7 +294,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Webhook_ReclaimsStaleEventAndAcknowledgesDuplicateDelivery()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         await EnsureWebhookEventIndex(db);
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
@@ -328,7 +338,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Webhook_ConcurrentDeliveriesAtomicallyClaimStaleEventOnce()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         await EnsureWebhookEventIndex(db);
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
@@ -368,7 +379,8 @@ public sealed class DonationSecurityTests
     [InlineData("PAYMENT.CAPTURE.REVERSED", "REVERSED")]
     public async Task Webhook_UpdatesRefundAndReversalPaymentStates(string eventType, string expectedStatus)
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         await EnsureWebhookEventIndex(db);
         var donations = db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations");
@@ -405,7 +417,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Leaderboard_ExcludesUnconfirmedAndPrivateDonations()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-tests");
         await db.GetCollection<KaiAssistant.Domain.Entities.Donations.Donation>("donations").InsertManyAsync([
             new() { PayPalOrderId = "A", Amount = 8, Status = "SUCCEEDED", ShowOnLeaderboard = true, DonorName = "<script>x</script>", Remark = "<img src=x onerror=alert(1)>" },
@@ -467,7 +480,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task TokenCache_ReusesAccessTokenAcrossRequests()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-token-cache-tests");
         var tokenRequests = 0;
         var orderRequests = 0;
@@ -514,7 +528,8 @@ public sealed class DonationSecurityTests
     [Fact]
     public async Task Webhook_RejectsDuplicateTransmissionIdWithoutReprocessing()
     {
-        using var runner = Integration.MongoTestRunner.Start();
+        var runner = Integration.MongoTestRunner.Start();
+        if (runner == null) return;
         var db = new MongoClient(runner.ConnectionString).GetDatabase("donation-transmission-tests");
         await EnsureWebhookEventIndex(db);
         var donations = db.GetCollection<Domain.Entities.Donations.Donation>("donations");

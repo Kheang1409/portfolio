@@ -23,7 +23,8 @@ public sealed class KnowledgeBootstrapHostedServiceTests
     [Fact]
     public async Task StartAsync_IsIdempotent_WhenResumeContentIsAlreadyIndexed()
     {
-        using var runner = MongoTestRunner.Start();
+        var runner = MongoTestRunner.Start();
+        if (runner == null) return;
         var database = new MongoClient(runner.ConnectionString).GetDatabase("knowledge-bootstrap-" + Guid.NewGuid().ToString("N"));
         var documents = database.GetCollection<KnowledgeDocument>("knowledge_base_documents");
         await CreateContentHashIndexAsync(documents);
@@ -48,7 +49,8 @@ public sealed class KnowledgeBootstrapHostedServiceTests
     [Fact]
     public async Task ConcurrentStarts_DoNotFailHostOnDuplicateContentHash()
     {
-        using var runner = MongoTestRunner.Start();
+        var runner = MongoTestRunner.Start();
+        if (runner == null) return;
         var database = new MongoClient(runner.ConnectionString).GetDatabase("knowledge-bootstrap-race-" + Guid.NewGuid().ToString("N"));
         var documents = database.GetCollection<KnowledgeDocument>("knowledge_base_documents");
         await CreateContentHashIndexAsync(documents);

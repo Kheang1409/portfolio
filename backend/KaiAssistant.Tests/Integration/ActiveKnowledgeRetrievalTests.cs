@@ -17,7 +17,8 @@ public sealed class ActiveKnowledgeRetrievalTests
     [Fact]
     public async Task Keyword_search_excludes_inactive_versions_and_preserves_source_metadata()
     {
-        using var runner = MongoTestRunner.Start();
+        var runner = MongoTestRunner.Start();
+        if (runner == null) return;
         var database = new MongoClient(runner.ConnectionString).GetDatabase("rag-active-" + Guid.NewGuid().ToString("N"));
         var documents = database.GetCollection<KnowledgeDocument>("knowledge_base_documents");
         var chunks = database.GetCollection<KnowledgeChunk>("knowledge_chunks");

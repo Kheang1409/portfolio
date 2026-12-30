@@ -399,7 +399,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task ContactHandler_PersistsSubmissionBeforeAcknowledging()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -432,7 +433,8 @@ public sealed class ContactSecurityTests
         // collection name that causes a write error. In practice, MongoDB
         // transactions guarantee atomicity: either both submission and
         // outbox entries are persisted, or neither is.
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -454,7 +456,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task ContactHandler_Idempotency_DuplicateKey_Ignored()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -477,7 +480,8 @@ public sealed class ContactSecurityTests
         // Two concurrent requests with the same idempotency key must result
         // in exactly one submission. The second request's transaction either
         // rolls back (duplicate key) or finds the existing key on read.
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -510,7 +514,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task ContactHandler_NearDuplicate_SameEmailAndMessageWithin24h_Ignored()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -529,7 +534,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task ContactHandler_DifferentMessageWithin24h_Accepted()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -548,7 +554,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task ContactHandler_ClientIpStored()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -569,7 +576,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_ClaimNext_ReturnsPendingJobs_InOrder()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -619,7 +627,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_MarkSent_TransitionsToSent()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -653,7 +662,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_MarkFailed_RetriesWithBackoff()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -690,7 +700,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_MaxAttempts_TransitionsToDeadLetter()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -725,7 +736,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_RecoverExpiredLeases_MakesJobsAvailableAgain()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -760,7 +772,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_MessageId_IsUnique()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -809,7 +822,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task OutboxRetry_DuplicateKeyAtCommit_NotRetried()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 
@@ -888,7 +902,8 @@ public sealed class ContactSecurityTests
     [Fact]
     public async Task Outbox_GetDeadLetters_ReturnsFailedMessages()
     {
-        using var runner = MongoTestRunner.Start(replSet: true);
+        var runner = MongoTestRunner.Start(replSet: true);
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
 

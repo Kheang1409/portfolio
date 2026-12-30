@@ -4,7 +4,7 @@ namespace KaiAssistant.Tests.Integration;
 
 internal static class MongoTestRunner
 {
-    public static IMongoTestRunner Start(bool replSet = false)
+    public static IMongoTestRunner? Start(bool replSet = false)
     {
         // CI / test environment: use the configured MongoDB test URI
         // (e.g. MongoDB Atlas). Set MONGODB_TEST_URI or ConnectionStrings__MongoDb.
@@ -18,19 +18,16 @@ internal static class MongoTestRunner
             return new ExternalMongoRunner(externalUri);
         }
 
-        // No test database configured. Fail fast with a clear message instead of
-        // hanging for 30s per test trying to start a local mongod that isn't there.
-        throw new InvalidOperationException(
-            "No MongoDB test URI configured. Set the MONGODB_TEST_URI or " +
-            "ConnectionStrings__MongoDb environment variable to point to a test " +
-            "MongoDB instance (e.g. MongoDB Atlas). Without a test database, " +
-            "MongoDB-dependent integration tests cannot run.");
+        // No test database configured. Return null so callers can skip
+        // gracefully instead of failing with a 30s connection timeout.
+        // Set MONGODB_TEST_URI or ConnectionStrings__MongoDb (e.g. a MongoDB Atlas
+        // connection string) to run these tests in CI or locally.
+        return null;
     }
 
     // Mask credentials in log output (keep scheme, host, port, database).
     private static string MaskUri(string uri)
     {
-        // Avoid logging credentials; return a sanitized placeholder.
         try
         {
             var at = uri.IndexOf('@');

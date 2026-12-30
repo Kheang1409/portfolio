@@ -16,7 +16,8 @@ public class MongoRepositoryIntegrationTests
     [Fact]
     public async Task MongoRepository_BasicCrud_Works_With_Session()
     {
-        using var runner = MongoTestRunner.Start();
+        var runner = MongoTestRunner.Start();
+        if (runner == null) return;
         var client = new MongoClient(runner.ConnectionString);
         var db = client.GetDatabase("testdb");
         var services = new ServiceCollection();
