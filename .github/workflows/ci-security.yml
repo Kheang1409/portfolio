@@ -50,11 +50,20 @@ jobs:
       - name: Install MongoDB server for integration tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg curl lsb-release
-          curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-7.0.gpg
-          echo "deb [ arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-          sudo apt-get update
-          sudo apt-get install -y mongodb-mongod
+          sudo apt-get install -y wget
+          ARCH=$(dpkg --print-architecture)
+          case "$ARCH" in
+            amd64) MONGO_ARCH="x86_64" ;;
+            arm64) MONGO_ARCH="aarch64" ;;
+            *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
+          esac
+          # Ubuntu 26.04 (resolute) is not yet in MongoDB's apt repository,
+          # so download the official binary tarball instead. ubuntu2404
+          # binaries are backward-compatible on newer glibc.
+          wget -q "https://fastdl.mongodb.org/linux/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19.tgz" -O /tmp/mongodb.tgz
+          tar -xzf /tmp/mongodb.tgz -C /tmp
+          sudo install /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19/bin/mongod /usr/local/bin/mongod
+          rm -rf /tmp/mongodb.tgz /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19
           mongod --version
 
       - name: Run unit tests
