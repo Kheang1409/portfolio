@@ -26,15 +26,6 @@ jobs:
   backend-quality:
     name: Backend Quality (Restore, Build, Test)
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd="mongosh --eval 'db.runCommand({ping:1}).ok'"
-          --health-timeout=10s
-          --health-retries=5
     defaults:
       run:
         working-directory: backend
@@ -56,67 +47,10 @@ jobs:
       - name: Build solution (Release)
         run: dotnet build KaiAssistant.sln --configuration Release --no-restore
 
-      - name: Initialize MongoDB replica set
-        run: |
-          CONTAINER_ID=$(docker ps -q --filter "ancestor=mongo:7" | head -1)
-          if [ -z "$CONTAINER_ID" ]; then
-            echo "::error::Could not find MongoDB service container"
-            exit 1
-          fi
-
-          # Wait for mongod to accept connections inside the container.
-          echo "Waiting for MongoDB to accept connections..."
-          for i in $(seq 1 30); do
-            PING=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>&1) || true
-            echo "ping attempt $i/30: $PING"
-            if echo "$PING" | grep -q "1"; then
-              echo "MongoDB is accepting connections"
-              break
-            fi
-            sleep 2
-          done
-
-          # Idempotent: check if replica set is already initiated.
-          RS_STATUS=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().ok" 2>&1) || true
-          echo "rs.status(): $RS_STATUS"
-          if echo "$RS_STATUS" | grep -q "1"; then
-            echo "MongoDB replica set already initiated"
-            exit 0
-          fi
-
-          # Initiate the replica set.
-          echo "Initiating MongoDB replica set..."
-          for i in $(seq 1 30); do
-            RS_INIT=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>&1) || true
-            echo "rs.initiate() attempt $i/30: $RS_INIT"
-            if echo "$RS_INIT" | grep -qE '"ok" *: *1|already initialized|not running with --replSet|No replset config'; then
-              # Wait for PRIMARY state.
-              for j in $(seq 1 15); do
-                PRIMARY_STATE=$(docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.status().myState" 2>&1) || true
-                echo "myState attempt $j/15: $PRIMARY_STATE"
-                if echo "$PRIMARY_STATE" | grep -q "1"; then
-                  echo "MongoDB replica set initiated and PRIMARY"
-                  exit 0
-                fi
-                sleep 2
-              done
-              echo "::error::Replica set initiated but did not reach PRIMARY state"
-              exit 1
-            fi
-            echo "Waiting before next rs.initiate() attempt... ($i/30)"
-            sleep 2
-          done
-          echo "::error::Failed to initiate MongoDB replica set after 30 attempts"
-          exit 1
-
       - name: Run unit tests
-        env:
-          MONGODB_TEST_URI: mongodb://localhost:27017
         run: dotnet test KaiAssistant.Tests/KaiAssistant.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
 
       - name: Run RAG evaluation tests
-        env:
-          MONGODB_TEST_URI: mongodb://localhost:27017
         run: dotnet test KaiAssistant.RagEvaluation/KaiAssistant.RagEvaluation.csproj --configuration Release --no-build --logger "trx;LogFileName=rag-eval-results.trx" --results-directory TestResults
 
       - name: Upload test results
@@ -437,7 +371,7 @@ jobs:
       ]
     if: always()
     steps:
-      - name: Check all quality and security jobs passed
+      - name: Check all quality and security gates passed
         run: |
           echo "Backend Quality: ${{ needs.backend-quality.result }}"
           echo "Backend Security: ${{ needs.backend-security.result }}"
