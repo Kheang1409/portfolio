@@ -31,7 +31,7 @@ jobs:
         image: mongo:7
         ports:
           - 27017:27017
-        options: --replSet myReplSet --bind_ip_all
+        options: --health-cmd="mongosh --eval 'db.runCommand({ping:1})'" --health-timeout=10s --health-retries=5
     defaults:
       run:
         working-directory: backend
@@ -56,6 +56,9 @@ jobs:
       - name: Initialize MongoDB replica set
         run: |
           CONTAINER_ID=$(docker ps -q --filter "ancestor=mongo:7" | head -1)
+          # rs.initiate() converts the running standalone mongod into a single-node
+          # replica set. Needed for transaction tests (ContactSecurityTests uses
+          // replSet: true).
           for i in $(seq 1 30); do
             if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>/dev/null; then
               echo "MongoDB replica set initiated successfully"
