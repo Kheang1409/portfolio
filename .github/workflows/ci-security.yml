@@ -56,7 +56,7 @@ jobs:
           # so pin to jammy (22.04) whose binaries are forward-compatible.
           echo "deb [ arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
           sudo apt-get update
-          sudo apt-get install -y mongodb-mongod
+          sudo apt-get install -y mongodb-org-server
           mongod --version
 
       - name: Run unit tests
