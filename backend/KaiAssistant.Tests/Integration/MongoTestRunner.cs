@@ -6,8 +6,21 @@ namespace KaiAssistant.Tests.Integration;
 
 internal static class MongoTestRunner
 {
-    public static MongoDbRunner Start(bool replSet = false)
+    public static IMongoTestRunner Start(bool replSet = false)
     {
+        // In CI, connect to the MongoDB service container instead of spawning
+        // a local mongod via Mongo2Go (which fails on Ubuntu 26.04 runners).
+        // Locally, fall back to Mongo2Go so developers don't need MongoDB running.
+        var externalUri = Environment.GetEnvironmentVariable("MONGODB_TEST_URI");
+        if (!string.IsNullOrEmpty(externalUri))
+        {
+            var mode = replSet ? " (replica set)" : "";
+            Console.WriteLine($"[MongoTestRunner] Using external MongoDB{mode}: {externalUri}");
+            return new ExternalMongoRunner(externalUri);
+        }
+
+        Console.WriteLine("[MongoTestRunner] Using Mongo2Go (local mongod)");
+
         var root = Path.Combine(Path.GetTempPath(), "KaiAssistant.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
 
@@ -47,9 +60,11 @@ internal static class MongoTestRunner
 
         try
         {
-            return replSet
+            var runner = replSet
                 ? MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory, singleNodeReplSet: true, additionalMongodArguments: additionalArgs)
                 : MongoDbRunner.Start(dataDirectory: root, binariesSearchDirectory: binariesSearchDirectory, additionalMongodArguments: additionalArgs);
+
+            return new Mongo2GoRunnerWrapper(runner);
         }
         catch (Exception ex)
         {
@@ -70,5 +85,26 @@ internal static class MongoTestRunner
                 $"Ensure mongod is installed and compatible with the runner OS. " +
                 $"Last lines of mongod log:{Environment.NewLine}{logTail}", ex);
         }
+    }
+
+    internal interface IMongoTestRunner : IDisposable
+    {
+        string ConnectionString { get; }
+    }
+
+    private sealed class ExternalMongoRunner : IMongoTestRunner
+    {
+        private readonly string _connectionString;
+        public ExternalMongoRunner(string connectionString) => _connectionString = connectionString;
+        public string ConnectionString => _connectionString;
+        public void Dispose() { /* no-op for external MongoDB service */ }
+    }
+
+    private sealed class Mongo2GoRunnerWrapper : IMongoTestRunner
+    {
+        private readonly MongoDbRunner _runner;
+        public Mongo2GoRunnerWrapper(MongoDbRunner runner) => _runner = runner;
+        public string ConnectionString => _runner.ConnectionString;
+        public void Dispose() => _runner.Dispose();
     }
 }

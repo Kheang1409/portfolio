@@ -26,6 +26,12 @@ jobs:
   backend-quality:
     name: Backend Quality (Restore, Build, Test)
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: --replSet myReplSet --bind_ip_all
     defaults:
       run:
         working-directory: backend
@@ -47,29 +53,28 @@ jobs:
       - name: Build solution (Release)
         run: dotnet build KaiAssistant.sln --configuration Release --no-restore
 
-      - name: Install MongoDB server for integration tests
+      - name: Initialize MongoDB replica set
         run: |
-          sudo apt-get update
-          sudo apt-get install -y wget
-          ARCH=$(dpkg --print-architecture)
-          case "$ARCH" in
-            amd64) MONGO_ARCH="x86_64" ;;
-            arm64) MONGO_ARCH="aarch64" ;;
-            *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
-          esac
-          # Ubuntu 26.04 (resolute) is not yet in MongoDB's apt repository,
-          # so download the official binary tarball instead. ubuntu2404
-          # binaries are backward-compatible on newer glibc.
-          wget -q "https://fastdl.mongodb.org/linux/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19.tgz" -O /tmp/mongodb.tgz
-          tar -xzf /tmp/mongodb.tgz -C /tmp
-          sudo install /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19/bin/mongod /usr/local/bin/mongod
-          rm -rf /tmp/mongodb.tgz /tmp/mongodb-linux-${MONGO_ARCH}-ubuntu2404-7.0.19
-          mongod --version
+          CONTAINER_ID=$(docker ps -q --filter "ancestor=mongo:7" | head -1)
+          for i in $(seq 1 30); do
+            if docker exec "$CONTAINER_ID" mongosh --quiet --eval "rs.initiate()" 2>/dev/null; then
+              echo "MongoDB replica set initiated successfully"
+              exit 0
+            fi
+            echo "Waiting for MongoDB to be ready... ($i/30)"
+            sleep 2
+          done
+          echo "::error::Failed to initiate MongoDB replica set after 30 attempts"
+          exit 1
 
       - name: Run unit tests
+        env:
+          MONGODB_TEST_URI: mongodb://localhost:27017
         run: dotnet test KaiAssistant.Tests/KaiAssistant.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
 
       - name: Run RAG evaluation tests
+        env:
+          MONGODB_TEST_URI: mongodb://localhost:27017
         run: dotnet test KaiAssistant.RagEvaluation/KaiAssistant.RagEvaluation.csproj --configuration Release --no-build --logger "trx;LogFileName=rag-eval-results.trx" --results-directory TestResults
 
       - name: Upload test results
