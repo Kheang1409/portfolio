@@ -10,11 +10,11 @@ public static class PayPalOptionsServiceCollectionExtensions
             .Bind(configuration.GetSection(PayPalOptions.SectionName))
             .PostConfigure(options =>
             {
-                options.ClientId = FirstConfigured(options.ClientId, configuration["PAYPAL_CLIENT_ID"]);
-                options.ClientSecret = FirstConfigured(options.ClientSecret, configuration["PAYPAL_CLIENT_SECRET"]);
-                options.Environment = FirstConfigured(configuration["PayPal:Environment"], configuration["PAYPAL_ENVIRONMENT"], options.Environment);
-                options.WebhookId = FirstConfigured(options.WebhookId, configuration["PAYPAL_WEBHOOK_ID"]);
-                options.MerchantId = FirstConfigured(options.MerchantId, configuration["PAYPAL_MERCHANT_ID"]);
+                options.ClientId = FirstConfigured(options.ClientId, configuration["PAYPAL__CLIENTID"]);
+                options.ClientSecret = FirstConfigured(options.ClientSecret, configuration["PAYPAL__CLIENTSECRET"]);
+                options.Environment = FirstConfigured(configuration["PayPal:Environment"], configuration["PAYPAL__ENVIRONMENT"], options.Environment);
+                options.WebhookId = FirstConfigured(options.WebhookId, configuration["PAYPAL__WEBHOOKID"]);
+                options.MerchantId = FirstConfigured(options.MerchantId, configuration["PAYPAL__MERCHANTID"]);
 
                 if (string.IsNullOrWhiteSpace(configuration["PayPal:EmailRetentionDays"]) &&
                     int.TryParse(configuration["PAYPAL_EMAIL_RETENTION_DAYS"], out var retentionDays))

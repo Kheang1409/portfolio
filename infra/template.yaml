@@ -225,11 +225,11 @@ Resources:
           SMTP_ENABLED: !Ref SmtpEnabled
           FORWARDEDHEADERS__KNOWNPROXIES: !Ref ForwardedHeadersKnownProxies
           GEMINI_API_KEY: !Ref GeminiApiKey
-          PAYPAL_CLIENT_ID: !Ref PayPalClientId
-          PAYPAL_CLIENT_SECRET: !Ref PayPalClientSecret
-          PAYPAL_ENVIRONMENT: !Ref PayPalEnvironment
-          PAYPAL_WEBHOOK_ID: !Ref PayPalWebhookId
-          PAYPAL_MERCHANT_ID: !Ref PayPalMerchantId
+          PAYPAL__CLIENTID: !Ref PayPalClientId
+          PAYPAL__CLIENTSECRET: !Ref PayPalClientSecret
+          PAYPAL__ENVIRONMENT: !Ref PayPalEnvironment
+          PAYPAL__WEBHOOKID: !Ref PayPalWebhookId
+          PAYPAL__MERCHANTID: !Ref PayPalMerchantId
           GEMINI_MODEL_NAMES: !Ref GeminiModelNames
           GEMINI_ENDPOINT: !Ref GeminiEndpoint
           GEMINI_SYSTEM_PROMPT: !Ref GeminiSystemPrompt
