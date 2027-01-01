@@ -115,6 +115,7 @@ docker run --rm -v redis-certs:/certs -v /path/to/certs:/source alpine \
 | Variable | Value | Notes |
 |----------|-------|-------|
 | `ALLOWED_ORIGINS` | `https://yourdomain.com,https://www.yourdomain.com` | **Required** — Exact domains, no trailing slashes |
+| `ALLOWEDHOSTS` | `abc123.execute-api.us-east-1.amazonaws.com;api.yourdomain.com` | **Required** — Semicolon-separated hostnames for ASP.NET Core `AllowedHosts`. Use the API Gateway execute-api hostname plus any custom API domain. Do not use `'*'`. |
 
 ---
 

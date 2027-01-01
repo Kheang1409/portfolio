@@ -149,6 +149,7 @@ jobs:
             "ParameterKey=SmtpSenderPassword,ParameterValue=$SMTP_SENDER_PASSWORD_CLEAN"
             "ParameterKey=SmtpEnabled,ParameterValue=false"
             "ParameterKey=ASPNetCoreEnvironment,ParameterValue=Production"
+            "ParameterKey=AllowedHosts,ParameterValue=${{ secrets.ALLOWED_HOSTS }}"
             "ParameterKey=GeminiApiKey,ParameterValue=${{ secrets.GEMINI_API_KEY }}"
             "ParameterKey=TurnstileSecretKey,ParameterValue=$TURNSTILE_SECRET_KEY"
             "ParameterKey=TurnstileSiteKey,ParameterValue=$TURNSTILE_SITE_KEY"

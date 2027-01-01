@@ -104,6 +104,11 @@ Parameters:
     Default: Production
     Description: .NET environment name (Production/Development)
 
+  AllowedHosts:
+    Type: String
+    Default: ""
+    Description: Semicolon-separated hostnames allowed by ASP.NET Core AllowedHosts in production. Set to the API Gateway execute-api hostname (e.g. abc123.execute-api.us-east-1.amazonaws.com) and any custom API domain (e.g. api.yourdomain.com). Do not use '*'.
+
   GeminiModelNames:
     Type: String
     Default: gemini-3.1-flash-lite-preview:generateContent,gemini-3-flash-preview:generateContent,gemini-2.5-flash:generateContent,gemini-2.5-flash-lite:generateContent
@@ -217,6 +222,7 @@ Resources:
           REDIS__CONNECTIONSTRING: !Ref RedisConnectionString
           ASPNETCORE_ENVIRONMENT: !Ref ASPNetCoreEnvironment
           ALLOWED_ORIGINS: !Ref AllowedOrigins
+          ALLOWEDHOSTS: !Ref AllowedHosts
           SMTP_SERVER: !Ref SmtpServer
           SMTP_PORT: !Ref SmtpPort
           SMTP_SENDER_EMAIL: !Ref SmtpSenderEmail
