@@ -1,5 +1,6 @@
 import { ApiError, requestStream } from "@/lib/api/client";
 import type { AssistantRequest, StreamChunk } from "@/lib/api/types";
+import { getPublicBackendBaseUrl } from "@/lib/backend-url";
 
 const DEBUG_AI = process.env.NEXT_PUBLIC_DEBUG_AI === "true";
 
@@ -182,7 +183,7 @@ export async function streamAssistant(
   }, options.timeoutMs ?? 45000);
   try {
     const response = await requestStream({
-      path: "/api/assistant",
+      path: `${getPublicBackendBaseUrl()}/api/assistant`,
       body: payload,
       signal: controller.signal,
       timeoutMs: options.timeoutMs,

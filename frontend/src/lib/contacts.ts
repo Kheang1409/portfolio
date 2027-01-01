@@ -1,13 +1,20 @@
-import { requestJson } from "@/lib/api/client";
 import type { ContactRequest, ContactResponse } from "@/lib/api/types";
+import { getPublicBackendBaseUrl } from "@/lib/backend-url";
 
 export async function postContact(
   payload: ContactRequest,
 ): Promise<ContactResponse> {
-  const { data } = await requestJson<ContactResponse>({
-    path: "/api/contacts",
-    body: payload,
+  const response = await fetch(`${getPublicBackendBaseUrl()}/api/contacts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    cache: "no-store",
   });
 
-  return data ?? { message: "Message sent successfully." };
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(text || `Request failed (${response.status})`);
+  }
+
+  return (await response.json()) as ContactResponse;
 }

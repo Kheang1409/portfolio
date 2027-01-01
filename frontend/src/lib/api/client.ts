@@ -41,6 +41,9 @@ export type ApiRequestOptions = {
 };
 
 function resolveUrl(path: string): string {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
   if (!path.startsWith("/")) {
     throw new Error("API paths must be relative to the current site.");
   }

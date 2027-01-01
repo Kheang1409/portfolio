@@ -16,6 +16,8 @@ export type VisitorTrackPayload = {
   networkType?: string;
 };
 
+import { getPublicBackendBaseUrl } from "@/lib/backend-url";
+
 const SESSION_KEY = "visitor_session_id";
 
 function getOrCreateSessionId(): string {
@@ -97,15 +99,18 @@ export function buildVisitorPayload(): VisitorTrackPayload {
 
 export async function trackVisit(payload: VisitorTrackPayload): Promise<void> {
   try {
-    const response = await fetch("/api/visits", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await fetch(
+      `${getPublicBackendBaseUrl()}/api/visits`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        cache: "no-store",
       },
-      body: JSON.stringify(payload),
-      keepalive: true,
-      cache: "no-store",
-    });
+    );
     if (!response.ok) {
       console.warn(`Visitor tracking failed with status ${response.status}.`);
     }

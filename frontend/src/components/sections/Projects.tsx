@@ -8,9 +8,12 @@ import {
   type Project,
 } from "./Projects/ProjectCard";
 import type { Resume } from "@/lib/resume";
+import { getPublicBackendBaseUrl } from "@/lib/backend-url";
 
 async function fetchRepos(): Promise<Project[]> {
-  const res = await fetch("/api/github/projects", { cache: "no-store" });
+  const res = await fetch(`${getPublicBackendBaseUrl()}/api/github/projects`, {
+    cache: "no-store",
+  });
 
   if (!res.ok) {
     const payload = (await res.json().catch(() => null)) as

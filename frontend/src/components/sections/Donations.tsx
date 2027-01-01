@@ -6,6 +6,7 @@ import {
   createDonationAttemptId,
   getOrCreateDonationAttemptId,
 } from "@/lib/donation-attempt";
+import { getPublicBackendBaseUrl } from "@/lib/backend-url";
 
 type Donor = {
   name: string;
@@ -62,9 +63,10 @@ export default function Donations() {
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/donations/leaderboard", {
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `${getPublicBackendBaseUrl()}/api/donations/leaderboard`,
+        { cache: "no-store" },
+      );
       if (!response.ok)
         throw new Error("Supporter list is temporarily unavailable.");
       const data = await response.json();
@@ -83,7 +85,9 @@ export default function Donations() {
     void refresh();
     let active = true;
     setConfigFailed(false);
-    void fetch("/api/donations/config", { cache: "no-store" })
+    void fetch(`${getPublicBackendBaseUrl()}/api/donations/config`, {
+      cache: "no-store",
+    })
       .then(async (response) => {
         if (!response.ok)
           throw new Error(
@@ -177,18 +181,21 @@ export default function Donations() {
           throw new Error(message);
         }
         setAttemptStarted(true);
-        const response = await fetch("/api/donations/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount: parsedAmount,
-            name: current.name,
-            email: current.email,
-            remark: current.remark,
-            showOnLeaderboard: current.listed,
-            idempotencyKey,
-          }),
-        });
+        const response = await fetch(
+          `${getPublicBackendBaseUrl()}/api/donations/orders`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              amount: parsedAmount,
+              name: current.name,
+              email: current.email,
+              remark: current.remark,
+              showOnLeaderboard: current.listed,
+              idempotencyKey,
+            }),
+          },
+        );
         const data = await response.json().catch(() => ({}));
         if (!response.ok || typeof data.orderId !== "string" || !data.orderId) {
           const message =
@@ -199,11 +206,14 @@ export default function Donations() {
         return data.orderId;
       },
       onApprove: async ({ orderID }) => {
-        const response = await fetch("/api/donations/capture", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderId: orderID }),
-        });
+        const response = await fetch(
+          `${getPublicBackendBaseUrl()}/api/donations/capture`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: orderID }),
+          },
+        );
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.status !== "COMPLETED") {
           setStatus(
