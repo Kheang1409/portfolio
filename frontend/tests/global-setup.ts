@@ -7,7 +7,10 @@ const ENV_FILE = join(__dirname, "..", ".env.local");
 
 module.exports = async function globalSetup() {
   // Create .env.local for Next.js dev server
-  writeFileSync(ENV_FILE, "BACKEND_API_URL=http://localhost:3001\n");
+  writeFileSync(
+    ENV_FILE,
+    "BACKEND_API_URL=http://localhost:3001\nNEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001\n",
+  );
 
   // Start the mock backend server
   const mockServerPath = resolve(__dirname, "mock-backend.js");

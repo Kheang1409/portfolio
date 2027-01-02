@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function mockHealthyBackend(page: Page) {
-  await page.route("**/api/health/live", (route) =>
+  await page.route("**/health/live", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -35,7 +35,7 @@ test("shows the service status page when the backend is down and recovers on ret
   page,
 }) => {
   let healthChecks = 0;
-  await page.route("**/api/health/live", (route) => {
+  await page.route("**/health/live", (route) => {
     healthChecks += 1;
     return route.fulfill({
       status: healthChecks === 1 ? 503 : 200,

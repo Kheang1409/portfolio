@@ -38,6 +38,12 @@ function handleRequest(req, res) {
     return;
   }
 
+  if (path === "/health/live" && req.method === "GET") {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_HEALTH));
+    return;
+  }
+
   if (path === "/api/health/live" && req.method === "GET") {
     res.writeHead(200);
     res.end(JSON.stringify(MOCK_HEALTH));

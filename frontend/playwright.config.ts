@@ -15,6 +15,10 @@ export default defineConfig({
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
+    env: {
+      BACKEND_API_URL: "http://localhost:3001",
+      NEXT_PUBLIC_BACKEND_API_URL: "http://localhost:3001",
+    },
   },
   globalSetup: "./tests/global-setup.ts",
   globalTeardown: "./tests/global-teardown.ts",

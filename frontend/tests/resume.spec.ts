@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   // Health endpoint is now handled by the global mock backend server
-  await page.route("**/api/health/live", (route) =>
+  await page.route("**/health/live", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",

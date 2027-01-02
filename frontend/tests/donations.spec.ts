@@ -8,7 +8,7 @@ type CheckoutSetup = {
 };
 
 async function openDonationCheckout(page: Page, setup: CheckoutSetup = {}) {
-  await page.route("**/api/health/live", (route) =>
+  await page.route("**/health/live", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
